@@ -1,8 +1,8 @@
-  // ===== 00_Config =====
+// ===== 00_Config =====
   const VER = 'v23';
   const prop_ = k => PropertiesService.getScriptProperties().getProperty(k) || '';
   const driveFolderId_ = () => prop_('DRIVE_FOLDER_ID');
-  const TAB = { tx: 'GiaoDich', acc: 'TaiKhoan', cat: 'DanhMuc', lim: 'HanMuc', del: 'DaXoa', fx: '_CongThuc' };
+  const TAB = { tx: 'GiaoDich', acc: 'TaiKhoan', cat: 'DanhMuc', lim: 'HanMuc', del: 'DaXoa', fx: '_CongThuc', cfg: '_CauHinh' };   // _CongThuc, _CauHinh = tab hệ thống (ẩn)
   const TYPES = ['Chi', 'Thu', 'Chuyển khoản', 'Điều chỉnh'];
   const ACC_TYPES = ['Tiền mặt', 'Ngân hàng', 'Thẻ tín dụng', 'Ví điện tử', 'Tiết kiệm', 'Giữ Hộ'];
   const PERIODS = ['Ngày', 'Tháng'];
@@ -827,6 +827,7 @@
     if (!opt(TAB.lim)) { limSheet(); L.push('• Đã tạo tab HanMuc'); }
     if (!opt(TAB.del)) { dx(); L.push('• Đã tạo tab DaXoa'); }
     if (!opt(TAB.fx)) { const s = ss().insertSheet(TAB.fx); s.appendRow(['sheet', 'mode', 'cột:dòng đầu', 'R1C1']); s.hideSheet(); L.push('• Đã tạo tab ẩn _CongThuc'); }
+    if (!opt(TAB.cfg)) { cfgSheet_(); L.push('• Đã tạo tab ẩn _CauHinh'); }   // cài đặt đồng bộ giữa các máy (Kv.gs). Có tab CauHinh bản cũ thì cfgSheet_ đổi tên giữ nguyên dữ liệu
   }
 
   // Dấu phân cách công thức cố định ";". Bản chuẩn trong _CongThuc lưu dạng ","
@@ -1003,7 +1004,7 @@
   function quetLoiTatCa_() {
     const res = {}, isErr = x => /^#(ERROR|REF|NAME|VALUE|N\/A|DIV)/i.test(x);
     ss().getSheets().forEach(sh => {
-      const n = sh.getName(); if (n === TAB.fx || n === TAB.del) return;
+      const n = sh.getName(); if (n === TAB.fx || n === TAB.del || n === TAB.cfg) return;   // _CauHinh chứa JSON dài, không có công thức: khỏi quét
       const lr = sh.getLastRow(), lc = sh.getLastColumn(); if (!lr || !lc) return;
       let k = 0; sh.getRange(1, 1, lr, lc).getDisplayValues().forEach(r => r.forEach(x => { if (isErr(x)) k++; }));
       if (k) res[n] = k;

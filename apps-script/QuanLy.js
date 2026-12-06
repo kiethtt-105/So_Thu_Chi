@@ -58,6 +58,10 @@ function qlBuild_() {
   kv('Sai mật khẩu gần nhất', lf[0] ? fmt_(lf[0].t) : 'Chưa có', lf[0] ? lf[0].d + ' · IP ' + lf[0].ip : '');
   kv('Thu hồi đăng nhập gần nhất', rv ? fmt_(rv) : 'Chưa lần nào');
   kv('Passkey đã đăng ký', Object.keys(PropertiesService.getScriptProperties().getProperties()).filter(k => k.indexOf('PK_') === 0).length, 'Xem và xóa ở web: Cài đặt → Đăng nhập và thiết bị');
+  const nDev = Object.keys(PropertiesService.getScriptProperties().getProperties()).filter(k => k.indexOf('DEV_') === 0).length;
+  kv('Thiết bị tin cậy', nDev + ' / ' + DEV_MAX, 'Xem và bỏ ở web: Cài đặt → Bảo mật. Mặc định thiết bị không tin cậy, phiên 12 giờ');
+  const cf = safe(cfgRead_, {}), cfT = Object.keys(cf).reduce((m, k) => Math.max(m, cf[k].t), 0);
+  kv('Cài đặt đồng bộ (tab ' + TAB.cfg + ')', Object.keys(cf).length + ' mục', cfT ? 'Sửa gần nhất ' + fmt_(cfT) + ' · chứa sổ nợ, định kỳ, thẻ, nhắc nhở' : 'Chưa có (máy nào mở app sẽ đưa lên)');
 
   sec('SỐ LIỆU');
   kv('Giao dịch', st.tx.length);
