@@ -4,7 +4,7 @@ const env = auth.env;
 
 // Nhiều thiết bị cùng mở sẽ cùng gửi một thông báo: chỉ cho tin ĐẦU TIÊN đi trong 90 giây.
 // Bỏ qua các dòng số dư (💰) và giờ tạo (🕒) vì mỗi máy tính ra hơi khác nhau.
-// Không hỏi được Apps Script: chống trùng trong bộ nhớ của instance (cùng cách với giới hạn đăng nhập ở store.js). Tốt nhất có thể, không bền giữa các lần khởi động.
+// Không hỏi được Supabase: chống trùng trong bộ nhớ của instance. Tốt nhất có thể, không bền giữa các lần khởi động.
 const memTg = new Map();
 function memFirst(key) {
   const now = Date.now();
@@ -13,23 +13,17 @@ function memFirst(key) {
   memTg.set(key, now);
   return true;
 }
-// Hỏi Apps Script (Code.gs: dedupe_) xem tin này đã được gửi trong 90 giây qua chưa. Trả về true/false, hoặc null nếu không hỏi được / Code.gs chưa cập nhật.
-async function gsFirst(key) {
-  const api = env('APP_API'), k = env('APP_KEY');
-  if (!api || !k) return null;
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 8000);
-  try {
-    const r = await fetch(api, { method: 'POST', signal: ac.signal, body: JSON.stringify({ key: k, dedupe: key }) });
-    const j = JSON.parse(await r.text());
-    return j && j.ok && typeof j.first === 'boolean' ? j.first : null;
-  } catch (e) { return null; } finally { clearTimeout(tm); }
+// Hỏi Supabase (bảng props, kv 'dedupe') xem tin này đã được gửi trong 90 giây qua chưa. Trả về true/false, hoặc null nếu không hỏi được.
+async function dbFirst(key) {
+  const j = await auth.kv('dedupe', { key });
+  return j && j.ok && typeof j.first === 'boolean' ? j.first : null;
 }
 async function firstOf(text, dk) {
   const norm = text.split('\n').filter(l => !/^(💰|🕒)/u.test(l.trim())).join('\n');
   // Có dk (khóa theo nội dung giao dịch): dedupe theo dk + tiêu đề, nên hai khoản khác nhau cùng chữ vẫn được gửi. Không có: theo nội dung như cũ.
   const base = dk ? 'k|' + dk + '|' + text.split('\n')[0] : norm;
   const key = 'stc:tgd:' + crypto.createHash('sha1').update(base).digest('hex');
-  const g = await gsFirst(key);   // Apps Script: dùng chung cho mọi instance Vercel
+  const g = await dbFirst(key);   // Supabase: dùng chung cho mọi instance Vercel
   return g !== null ? g : memFirst(key);
 }
 

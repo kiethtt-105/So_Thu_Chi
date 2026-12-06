@@ -1,6 +1,6 @@
 // /api/account — passkey (WebAuthn). KHÔNG dùng Redis.
 // Đăng nhập bằng passkey thành công => cấp đúng cookie như đăng nhập mật khẩu (auth.cookie()). Thêm / xem / xóa passkey cần đang đăng nhập.
-// Kho passkey + challenge: Apps Script (Kv.gs: pk.count / pk.info / pk.opts / pk.prep / pk.save / pk.add / pk.del), challenge dùng một lần, hạn 120 giây.
+// Kho passkey + challenge: bảng props của Supabase (kv: pk.count / pk.info / pk.opts / pk.prep / pk.save / pk.add / pk.del), challenge dùng một lần, hạn 120 giây.
 // Phần mã hóa WebAuthn nằm trong _lib.js.
 const crypto = require('crypto');
 const auth = require('./_lib');
@@ -8,9 +8,9 @@ const { UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, veri
 const MAX = 10, ALGS = [-7, -8, -257];   // ES256, EdDSA, RS256
 const ipOf = auth.clientIp;
 
-async function kvx(op, extra) {   // gọi Kv.gs; lỗi thì ném UErr với thông báo tiếng Việt từ Apps Script / _auth.kv
+async function kvx(op, extra) {   // gọi kho khóa-giá trị trong _lib.js; lỗi thì ném UErr với thông báo tiếng Việt
   const j = await auth.kv(op, extra);
-  if (!j.ok) throw new UErr(j.err || 'Không làm việc được với Google Sheet');
+  if (!j.ok) throw new UErr(j.err || 'Không làm việc được với Supabase');
   return j;
 }
 const rlMap = new Map();   // đếm yêu cầu authopts theo IP (trong bộ nhớ instance, chỉ làm chậm kẻ đoán mò)
@@ -41,7 +41,7 @@ module.exports = async (req, res) => {
         const q = rlMap.get(ip) || { n: 0, exp: now + 300000 };
         q.n++; rlMap.set(ip, q);
         if (q.n > 30) return send(429, { ok: false, err: 'Thử quá nhiều lần, hãy đợi vài phút' });
-        const c = newChallenge(), j = await kvx('pk.opts', { kind: 'get', c });   // Kv.gs báo lỗi nếu chưa có passkey nào
+        const c = newChallenge(), j = await kvx('pk.opts', { kind: 'get', c });   // báo lỗi nếu chưa có passkey nào
         return send(200, { ok: true, challenge: c, rpId: site(req).id, allow: j.ids || [] });
       }
       case 'authverify': {
@@ -58,7 +58,9 @@ module.exports = async (req, res) => {
         rec.c = cnt; rec.l = Date.now();
         await Promise.all([auth.kv('pk.save', { id: cid, rec }), auth.logLogin(req, 'Passkey', true)]);   // ghi bộ đếm lỗi thì vẫn cho đăng nhập
         const did = String(b.did || '').slice(0, 40), trusted = await auth.deviceTrusted(did);
-        res.setHeader('Set-Cookie', auth.cookie(trusted ? did : '-'));   // giống đăng nhập mật khẩu: mặc định không tin cậy
+        const uid = await auth.ownerId();
+        if (!uid) throw new UErr('Chưa có tài khoản chủ sổ trong Supabase');
+        res.setHeader('Set-Cookie', auth.cookie(trusted ? did : '-', 0, uid));   // giống đăng nhập mật khẩu: mặc định không tin cậy
         return send(200, { ok: true, trusted });
       }
       case 'info': {
@@ -66,7 +68,7 @@ module.exports = async (req, res) => {
         return send(200, { ok: true, passkeys: list.sort((a, c) => (c.t || 0) - (a.t || 0)) });
       }
       case 'regopts': {
-        const c = newChallenge(), ids = (await kvx('pk.opts', { kind: 'reg', c, max: MAX })).ids || [];   // Kv.gs báo lỗi nếu đã đủ MAX
+        const c = newChallenge(), ids = (await kvx('pk.opts', { kind: 'reg', c, max: MAX })).ids || [];   // báo lỗi nếu đã đủ MAX
         return send(200, {
           ok: true, challenge: c, rp: { name: 'Sổ Thu Chi', id: site(req).id },
           user: { id: b64('stc-owner'), name: 'so-thu-chi', displayName: 'Sổ Thu Chi' },

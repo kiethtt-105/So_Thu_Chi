@@ -1,10 +1,10 @@
 
 let CFG = {};
 try { importScripts('config.js'); CFG = self.CONFIG || {}; } catch (e) { }
-const V = 'stc-v62';
+const V = 'stc-v63';
 const RT = 'stc-rt', RT_MAX = 80;   // cache nền: ảnh đính kèm, thư viện CDN (đọc ảnh HEIC / quét chữ) để dùng lại khi offline
 const isLib = h => h === 'cdn.jsdelivr.net' || h === 'cdnjs.cloudflare.com' || h === 'unpkg.com';
-const isImg = h => h === 'drive.google.com' || /(^|\.)googleusercontent\.com$/.test(h);
+const isImg = h => h === 'drive.google.com' || /(^|\.)googleusercontent\.com$/.test(h);   // ảnh cũ ở Drive; ảnh mới (/api/img) xử lý riêng bên dưới
 async function trim(c, max) { const ks = await c.keys(); for (let i = 0; i < ks.length - max; i++) await c.delete(ks[i]); }
 const SHELL = ['./', 'index.html', 'style.css', 'config.js', 'app.js', 'manifest.webmanifest', 'icons/icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png'];
 
@@ -28,6 +28,10 @@ self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET') return;
   const u = new URL(r.url);
+  if (u.origin === location.origin && u.pathname === '/api/img') {   // ảnh đính kèm: có bản trên máy thì dùng luôn (mỗi tên file chỉ có một nội dung); lỗi / 401 thì không lưu
+    e.respondWith(caches.open(RT).then(c => c.match(r).then(hit => hit || fetch(r).then(res => { if (res.ok) { c.put(r, res.clone()); e.waitUntil(trim(c, RT_MAX)); } return res; }))));
+    return;
+  }
   if (u.origin === location.origin && u.pathname.startsWith('/api/')) return;   // API luôn đi thẳng mạng, không cache
   if (u.origin === location.origin && u.pathname.startsWith('/_vercel/')) return; // Vercel Analytics luôn đi thẳng mạng, không cache
   if (u.origin === location.origin) {

@@ -1489,6 +1489,8 @@ html.dark #login{--rl:color-mix(in srgb,var(--line) 55%,transparent)}
 #login .pwf{position:relative}
 #login input{width:100%;height:56px;padding:0 56px 0 16px;border-radius:12px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:600 20px/1 var(--fb);letter-spacing:.14em;text-align:left;text-overflow:clip}
 #login input[type=text]{letter-spacing:.02em}
+#login input[type=email]{letter-spacing:.02em;padding-right:16px;margin-bottom:10px;font-size:17px}
+html.pkm #login #em{display:none}
 #login input::placeholder{font-size:16px;font-weight:500;letter-spacing:0;color:var(--mut);opacity:.9}
 #login input:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,transparent)}
 #login input:-webkit-autofill,#login input:-webkit-autofill:focus{-webkit-box-shadow:0 0 0 100px var(--card) inset;-webkit-text-fill-color:var(--ink);caret-color:var(--ink);border-radius:12px;transition:background-color 9999s}

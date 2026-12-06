@@ -155,7 +155,7 @@ try {
     localStorage.removeItem('hb');
 }
 catch (e) { }
-const IMG_RE = /https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view\S*/g;
+const IMG_RE = /(?:\/api\/img\?f=[0-9a-f-]{36}\/[\w.-]+|https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view\S*)/g;   // ảnh mới ở Supabase Storage (đọc qua /api/img, cần đăng nhập); ảnh cũ vẫn là link Google Drive
 const splitImg = n => { n = String(n || ''); return { text: n.replace(IMG_RE, '').replace(/\s+/g, ' ').trim(), imgs: n.match(IMG_RE) || [] }; };
 const noteTxt = n => splitImg(n).text, hasImg = n => splitImg(n).imgs.length > 0;
 const joinImg = (t, a) => [String(t || '').trim(), ...(a || [])].filter(Boolean).join(' ');
@@ -486,7 +486,8 @@ document.addEventListener('click', e => {
 });
 $('#lf').onsubmit = async ev => {
     ev.preventDefault();
-    const pw = $('#pw').value;
+    const pw = $('#pw').value, em = ($('#em').value || '').trim();
+    if (!em) { $('#lerr').textContent = 'Nhập email đăng nhập'; $('#em').focus(); return; }
     if (!pw || LOGIN_BUSY) return;
     if (!STORE) { $('#lerr').textContent = 'Thiếu file config.js'; return; }
     LOGIN_BUSY = true;
@@ -494,18 +495,19 @@ $('#lf').onsubmit = async ev => {
     lb.disabled = true; lb.textContent = 'Đang mở sổ…'; $('#lerr').textContent = '';   // báo đang xử lý: máy chủ khởi động nguội có thể mất vài giây
     let j;
     try {
-        const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ login: pw, did: (() => { try { return localStorage.did || ''; } catch (e) { return ''; } })() }) });
+        const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ login: pw, email: em, did: (() => { try { return localStorage.did || ''; } catch (e) { return ''; } })() }) });
         try { j = await r.json(); }
         catch (e) { j = { ok: false, net: true, err: 'Máy chủ trả lỗi ' + r.status + (r.status === 404 ? ' (không thấy /api/store, kiểm tra thư mục api/ và deploy lại)' : ' (xem Logs trên Vercel)') }; }
     }
     catch (e) { j = { ok: false, net: true, err: 'Không kết nối được máy chủ' }; }
     LOGIN_BUSY = false; lb.disabled = false; lb.textContent = lbt;
     if (j.ok) {
+        try { localStorage.em = em; } catch (e) { }
         try { localStorage.sess = Date.now(); if (j.trusted) localStorage.trust = '1'; else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { }
         boot();
     }
     else {
-        $('#lerr').textContent = j.wait ? 'Thử sai quá nhiều lần, hãy thử lại sau ' + Math.ceil(j.wait / 60) + ' phút' : (j.net || j.hubErr || (j.err && j.err !== 'Sai mật khẩu')) ? j.err : 'Sai mật khẩu !!';
+        $('#lerr').textContent = j.wait ? 'Thử sai quá nhiều lần, hãy thử lại sau ' + Math.ceil(j.wait / 60) + ' phút' : (j.net || j.hubErr || (j.err && j.err !== 'Sai mật khẩu')) ? j.err : 'Sai email hoặc mật khẩu !!';
         $('#lf').classList.remove('shake');
         void $('#lf').offsetWidth;
         $('#lf').classList.add('shake');
@@ -609,7 +611,8 @@ document.addEventListener('click', async e => {
     }
 });
 { const pb = $('#pkb'); if (pb) pb.onclick = pkLogin; const pl = $('#pwlink'); if (pl) pl.onclick = () => showPw(true); }
-if (!alive()) { const p = $('#pw'); p && p.focus(); pkProbe(true); }
+{ const e = $('#em'); try { if (e && !e.value) e.value = localStorage.em || ''; } catch (x) { } }
+if (!alive()) { const p = $(($('#em') && !$('#em').value) ? '#em' : '#pw'); p && p.focus(); pkProbe(true); }
 function setUser() {
     const n = String(NAME || '').trim(), ini = Array.from(n)[0] || '';
     $$('.usr').forEach(e => e.classList.toggle('hide', !n));
@@ -2776,7 +2779,7 @@ ${sw('tx.dup', '🔁', 'Cảnh báo giao dịch có thể trùng', 'Hỏi lại 
 <div class="menu"><div class="row"><span class="m"><b>Coi như khớp nếu lệch không quá</b><small>Bỏ qua chênh lệch lẻ khi so số dư thực tế với sổ</small></span></div>${segx('tol', [0, 1000, 5000, 10000], T.tol, v => v ? num(v) : 'Đúng từng đồng')}</div>`;
     const pBk = () => `<div class="sec">Sao lưu sổ</div>
 <div class="menu"><div class="row"><span class="dot">⬇️</span><span class="m"><b>Tải sổ (JSON)</b><small>${S.tx.length} giao dịch, ${S.acc.length} tài khoản, ${S.cat.length} hạng mục. Lấy từ dữ liệu đang hiện trên máy này</small></span><button type="button" class="btn" data-bk="dl">Tải</button></div>
-<div class="row"><span class="dot">☁️</span><span class="m"><b>Sao lưu lên Google Drive ngay</b><small id="bkst">Chép từ Google Sheet sang thư mục SoThuChi-Backup. Tự chạy mỗi ngày cùng lúc cron của máy chủ</small></span><button type="button" class="btn" data-bk="drive">Sao lưu</button></div>
+<div class="row"><span class="dot">☁️</span><span class="m"><b>Sao lưu lên Supabase ngay</b><small id="bkst">Lưu bản JSON vào kho sao lưu riêng tư (giữ 14 bản gần nhất). Tự chạy mỗi ngày cùng lúc cron của máy chủ</small></span><button type="button" class="btn" data-bk="drive">Sao lưu</button></div>
 <div class="row"><span class="dot">♻️</span><span class="m"><b>Khôi phục từ JSON</b><small>Chỉ thêm những mục đang thiếu, không sửa hay xóa gì đang có</small></span><button type="button" class="btn" data-bk="restore">Chọn file</button></div></div>
 <p class="hint">Bản sao trên Drive gồm so-thu-chi.json (mới nhất) và bản theo ngày, giữ 14 ngày gần nhất. Giao dịch đang nằm trong Thùng rác không bị khôi phục lại. Khôi phục nhiều giao dịch một lúc có thể kéo theo nhiều thông báo từ các thiết bị khác.</p>`;
     const tabs = [['ui', '🎨', 'Giao diện'], ['tx', '✍️', 'Ghi chép'], ['nt', '🔔', 'Thông báo'], ['rm', '⏰', 'Nhắc nhở'], ['tg', '✈️', 'Telegram'], ['sec', '🔒', 'Bảo mật'], ['bk', '💾', 'Sao lưu'], ['adv', '⚙️', 'Nâng cao']];
@@ -2813,7 +2816,7 @@ function bkDownload() {
 }
 async function bkDrive(btn) {
     const st = $('#bkst');
-    btn.disabled = true; if (st) st.textContent = 'Đang sao lưu lên Drive…';
+    btn.disabled = true; if (st) st.textContent = 'Đang sao lưu…';
     const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 58000);
     let msg;
     try {
@@ -3153,7 +3156,7 @@ async function driveUp(blob, name) {
     return j;
 }
 const driveId = u => (String(u).match(/\/d\/([\w-]+)/) || [])[1] || '';
-const driveThumb = (u, w) => 'https://drive.google.com/thumbnail?id=' + driveId(u) + '&sz=w' + (w || 240);
+const driveThumb = (u, w) => /^\/api\/img/.test(String(u)) ? String(u) : 'https://drive.google.com/thumbnail?id=' + driveId(u) + '&sz=w' + (w || 240);
 const thumbFail = 'this.parentNode.classList.add("nf");this.remove()';
 function renderAtt() {
     const a = $('#att');
@@ -4068,7 +4071,7 @@ if (typeof notify === 'function') {
 }
 
 const OB = { n: 0, ids: new Set(), jobs: {}, wk: new Set(), base: null, net: false };
-// ===== Đồng bộ 3 chiều: Thiết bị → Google Sheet =====
+// ===== Đồng bộ 3 chiều: Thiết bị → Supabase =====
 const HUB = { q: 0, ids: new Set(), tot: 0, pullAt: 0, err: '', dead: 0, init: false };
 const TXST = new Map(); // id giao dịch -> 'new' | 'edit' khi đang được gửi từ thiết bị
 let PG_X = null, BAR_BUSY = false, BAR_T = 0, KICK_T = 0;
@@ -4078,11 +4081,11 @@ function txDone(job, parked) {
     Object.values(OB.jobs).forEach(j => j.ops.forEach(x => { if (x.op === 'tx.save' && x.row) still.add(x.row.id); }));
     job.ops.forEach(x => { if (x.op === 'tx.save' && x.row && !still.has(x.row.id)) TXST.delete(x.row.id); });
 }
-// Trạng thái từng giao dịch: dev = đang gửi từ thiết bị (tạo/sửa), hub = đã lên máy chủ nhưng chưa ghi xong vào Google Sheet
+// Trạng thái từng giao dịch: dev = đang gửi từ thiết bị (tạo/sửa), hub = đã lên máy chủ nhưng chưa ghi xong vào Supabase
 function rowSy(id) {
     const k = TXST.get(id);
     if (k) return ['dev', k === 'new' ? 'Đang tạo giao dịch…' : 'Đang cập nhật giao dịch…'];
-    if (HUB.ids.has(id)) return ['hub', 'Đã lưu · đang ghi vào Google Sheet…'];
+    if (HUB.ids.has(id)) return ['hub', 'Đã lưu · đang ghi vào Supabase…'];
     return null;
 }
 const syHtml = id => { const s = rowSy(id); return s ? `<span class="sy ${s[0]}" title="${s[1]}" role="img" aria-label="${s[1]}"></span>` : ''; };
@@ -4106,32 +4109,32 @@ function hubSet(h) {
     if (HUB.q > HUB.tot) HUB.tot = HUB.q;
     if (!HUB.q) HUB.tot = 0;
     if (HUB.init && HUB.dead > was)
-        notify('Google Sheet từ chối một thay đổi' + (h.deadMsg ? ': ' + h.deadMsg : '') + '. Dữ liệu đã được đồng bộ lại theo Google Sheet.', { title: 'Thay đổi bị từ chối', ico: '⚠️', tag: 'hub-dead', kind: 'err' });
+        notify('Supabase từ chối một thay đổi' + (h.deadMsg ? ': ' + h.deadMsg : '') + '. Dữ liệu đã được đồng bộ lại theo Supabase.', { title: 'Thay đổi bị từ chối', ico: '⚠️', tag: 'hub-dead', kind: 'err' });
     HUB.init = true;
     paintSync(); barUpdate();
     if (HUB.q) hubKick();
 }
-// Thanh tiến trình dưới đáy (2 bước: Thiết bị → Google Sheet): a = đang gửi / ghi vào Google Sheet, c = đang tải lại từ Google Sheet, ok = xong
+// Thanh tiến trình dưới đáy (2 bước: Thiết bị → Supabase): a = đang gửi / ghi vào Supabase, c = đang tải lại từ Supabase, ok = xong
 function barUpdate() {
     const e = $('#pg'); if (!e) return;
     clearTimeout(BAR_T);
     const j0 = Object.values(OB.jobs)[0];
     let ph = '', t = '', p = null, n = 0, bad = false;
-    if (OB.n) { ph = 'a'; n = OB.n; bad = !!OB.net; t = bad ? 'Mất kết nối, sẽ tự gửi lại khi có mạng…' : ((j0 && j0.pend) || 'Đang ghi vào Google Sheet…'); }
-    else if (HUB.q) { ph = 'b'; n = HUB.q; bad = !!HUB.err; t = bad ? 'Google Sheet đang bận, sẽ tự thử lại…' : 'Đang ghi vào Google Sheet…'; p = HUB.tot > 0 && HUB.tot > HUB.q ? (HUB.tot - HUB.q) / HUB.tot * 100 : null; }
+    if (OB.n) { ph = 'a'; n = OB.n; bad = !!OB.net; t = bad ? 'Mất kết nối, sẽ tự gửi lại khi có mạng…' : ((j0 && j0.pend) || 'Đang ghi vào Supabase…'); }
+    else if (HUB.q) { ph = 'b'; n = HUB.q; bad = !!HUB.err; t = bad ? 'Supabase đang bận, sẽ tự thử lại…' : 'Đang ghi vào Supabase…'; p = HUB.tot > 0 && HUB.tot > HUB.q ? (HUB.tot - HUB.q) / HUB.tot * 100 : null; }
     else if (PG_X) { ph = 'c'; t = PG_X.t; }
     const x = $('#pgx'), f = $('#pgf');
     if (ph) {
         if (ph !== 'c') BAR_BUSY = true;
         e.dataset.p = ph; e.classList.add('on'); e.classList.toggle('ind', p == null); e.classList.toggle('bad', bad);
         $('#pgl').textContent = t;
-        $('#pgc').textContent = ph === 'a' ? (n > 1 ? n + ' việc đang chờ' : '') : ph === 'b' ? (n + ' chờ ghi vào Sheet') : '';
+        $('#pgc').textContent = ph === 'a' ? (n > 1 ? n + ' việc đang chờ' : '') : ph === 'b' ? (n + ' chờ ghi vào máy chủ') : '';
         if (x) x.classList.toggle('hide', ph !== 'a');
         f.style.width = p == null ? '' : Math.max(6, Math.min(100, p)) + '%';
     } else if (BAR_BUSY) {
         BAR_BUSY = false;
         e.dataset.p = 'ok'; e.classList.add('on'); e.classList.remove('ind', 'bad');
-        $('#pgl').textContent = 'Đã đồng bộ: thiết bị · Google Sheet'; $('#pgc').textContent = '';
+        $('#pgl').textContent = 'Đã đồng bộ: thiết bị · Supabase'; $('#pgc').textContent = '';
         if (x) x.classList.add('hide');
         f.style.width = '100%';
         BAR_T = setTimeout(() => e.classList.remove('on'), 2200);
@@ -5358,7 +5361,7 @@ function secSection() {
     return `<div class="sec">Đăng nhập và thiết bị</div>
 <div id="seccard"></div>
 <div id="trustcard"></div>
-<div class="menu"><label class="row sw"><span class="dot">🧹</span><span class="m"><b>Xóa bản lưu sổ trên máy này khi khóa</b><small>Giao dịch, tài khoản lưu để dùng offline sẽ bị xóa khi khóa sổ hoặc hết phiên, lần mở sau tải lại từ Google Sheet. Sổ nợ và cài đặt giữ nguyên. Nên bật trên máy dùng chung.</small></span><input type="checkbox" role="switch" id="wipeLock" ${localStorage.wipeLock === '1' ? 'checked' : ''}></label></div>
+<div class="menu"><label class="row sw"><span class="dot">🧹</span><span class="m"><b>Xóa bản lưu sổ trên máy này khi khóa</b><small>Giao dịch, tài khoản lưu để dùng offline sẽ bị xóa khi khóa sổ hoặc hết phiên, lần mở sau tải lại từ Supabase. Sổ nợ và cài đặt giữ nguyên. Nên bật trên máy dùng chung.</small></span><input type="checkbox" role="switch" id="wipeLock" ${localStorage.wipeLock === '1' ? 'checked' : ''}></label></div>
 <div class="menu"><div class="row"><span class="dot">🔒</span><span class="m"><b>Thu hồi đăng nhập trên máy khác</b><small>Giữ lại máy này. Các máy khác phải nhập lại mật khẩu và bị bỏ khỏi danh sách tin cậy.</small></span><button type="button" class="btn" data-a="logoutall">Thu hồi</button></div></div>
 <div id="histcard"></div>`;
 }

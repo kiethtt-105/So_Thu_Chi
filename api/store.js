@@ -1,17 +1,17 @@
-// /api/store — cổng chính giữa thiết bị và Google Sheet (Apps Script). KHÔNG dùng Redis.
-// File này chỉ định tuyến; toàn bộ logic dùng chung nằm ở _lib.js (không phải route).
-// Cùng định dạng request/response với Apps Script nên app.js dùng như cũ.
-const auth = require('./_lib'), { env, sheet, cleanOps, backupDrive, doLogin } = auth;
-const APP_KEY = env('APP_KEY'), APP_API = env('APP_API'), APP_PASS = env('APP_PASS'), CRON_SECRET = env('CRON_SECRET');
+// /api/store — cổng chính giữa thiết bị và Supabase (Postgres). KHÔNG dùng Redis, KHÔNG còn Google Sheet.
+// File này chỉ định tuyến; toàn bộ logic dùng chung nằm ở _lib.js (không phải route); ghi dữ liệu nằm ở hàm Postgres stc_sync (supabase_schema.sql).
+// Cùng định dạng request/response với Apps Script cũ nên app.js dùng như trước.
+const auth = require('./_lib'), { env, cleanOps, doLogin } = auth;
+const CRON_SECRET = env('CRON_SECRET');
 const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  if (!APP_API || !APP_KEY || !APP_PASS) return res.status(200).json({ ok: false, hubErr: true, err: 'Chưa cấu hình APP_API / APP_KEY / APP_PASS trên Vercel' });
+  if (!auth.configured()) return res.status(200).json({ ok: false, hubErr: true, err: 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / APP_KEY trên Vercel' });
   try {
     if (req.method === 'GET') {   // Vercel Cron: sao lưu JSON mỗi ngày
       if (!CRON_SECRET || req.headers.authorization !== 'Bearer ' + CRON_SECRET) return res.status(200).json({ ok: true, cron: false });
-      return res.status(200).json({ ok: true, backup: await backupDrive().catch(e => ({ ok: false, err: String(e && e.message || e) })) });
+      return res.status(200).json({ ok: true, backup: await auth.backup().catch(e => ({ ok: false, err: String(e && e.message || e) })) });
     }
     if (req.method !== 'POST') return res.status(405).json({ ok: false, err: 'Method not allowed' });
     const sfs = req.headers['sec-fetch-site'];
@@ -23,18 +23,21 @@ module.exports = async (req, res) => {
     const S = await auth.session(req, res);
     if (!S) return res.status(401).json({ ok: false, auth: true, err: 'Chưa đăng nhập hoặc phiên đã hết hạn' });
 
-    if (body.logoutAll) {   // ghi mốc thu hồi vào Apps Script; cấp lại cookie cho máy này (iat mới >= mốc) nên máy này vẫn đăng nhập
-      if (!(await auth.revokeAll())) return res.status(200).json({ ok: false, err: 'Không ghi được mốc thu hồi lên Google Sheet (đã thêm Kv.gs và Deploy phiên bản mới chưa?). Cách khác: đổi APP_PASS hoặc APP_KEY trên Vercel rồi Redeploy.' });
+    if (body.logoutAll) {   // ghi mốc thu hồi; cấp lại cookie cho máy này (iat mới >= mốc) nên máy này vẫn đăng nhập
+      if (!(await auth.revokeAll())) return res.status(200).json({ ok: false, err: 'Không ghi được mốc thu hồi lên Supabase (đã chạy supabase_schema.sql chưa?). Cách khác: đổi APP_KEY trên Vercel rồi Redeploy.' });
       await auth.devKeep(S.tid);
-      res.setHeader('Set-Cookie', auth.cookie(S.tid));
+      res.setHeader('Set-Cookie', auth.cookie(S.tid, 0, S.uid));
       return res.status(200).json({ ok: true });
     }
-    if (body.backupNow) return res.status(200).json(await backupDrive().catch(e => ({ ok: false, err: String(e && e.message || e) })));
-    if (body.img) return res.status(200).json(await sheet({ img: body.img }, 45000));
-    if (body.cfg) {   // cài đặt đồng bộ giữa các máy: lưu ở tab CauHinh của Google Sheet (Kv.gs: cfg.sync)
+    if (body.backupNow) return res.status(200).json(await auth.backup(S.uid).catch(e => ({ ok: false, err: String(e && e.message || e) })));
+    if (body.img) {
+      try { return res.status(200).json(await auth.imgUpload(S.uid, body.img)); }
+      catch (e) { return res.status(200).json({ ok: false, err: e instanceof auth.UErr ? e.message : 'Không lưu được ảnh, hãy thử lại' }); }
+    }
+    if (body.cfg) {   // cài đặt đồng bộ giữa các máy: lưu ở bảng cfg của Supabase
       const c = body.cfg && typeof body.cfg === 'object' ? body.cfg : {};
-      const j = await auth.kv('cfg.sync', { cfg: c.set ? { set: c.set } : { get: true } }, 25000);
-      return res.status(200).json(j.ok ? j : { ok: false, err: j.err || 'Không đồng bộ được cài đặt với Google Sheet' });
+      const j = await auth.kv('cfg.sync', { uid: S.uid, cfg: c.set ? { set: c.set } : { get: true } });
+      return res.status(200).json(j.ok ? j : { ok: false, err: j.err || 'Không đồng bộ được cài đặt với Supabase' });
     }
 
     if (Array.isArray(body.ops) && body.ops.length) {
@@ -43,7 +46,7 @@ module.exports = async (req, res) => {
       body.ops = v.ops;
     }
     const sid = typeof body.sid === 'string' ? body.sid.slice(0, 64) : '';
-    return res.status(200).json(await sheet({ ops: Array.isArray(body.ops) ? body.ops : [], rev: body.rev || '', fast: !!body.fast, sid }, 50000));
+    return res.status(200).json(await auth.sync(S.uid, { ops: Array.isArray(body.ops) ? body.ops : [], rev: body.rev || '', fast: !!body.fast, sid }, 50000));
   } catch (e) {
     return res.status(200).json({ ok: false, hubErr: true, err: 'Máy chủ: ' + (e && e.message || e) });
   }

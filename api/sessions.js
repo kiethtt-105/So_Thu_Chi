@@ -17,7 +17,7 @@ module.exports = async (req, res) => {
   if (!S) return send(401, { ok: false, auth: true, err: 'Chưa đăng nhập hoặc phiên đã hết hạn' });
   let b = {};
   try { b = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {}); } catch (e) { return send(400, { ok: false, err: 'Dữ liệu không hợp lệ' }); }
-  const NO_KV = 'Không đọc/ghi được Google Sheet. Hãy thêm Kv.gs vào Apps Script rồi Deploy phiên bản mới';
+  const NO_KV = 'Không đọc/ghi được Supabase. Hãy chạy supabase_schema.sql và kiểm tra biến môi trường trên Vercel';
   try {
     switch (String(b.act || '')) {
       case 'history': {
@@ -29,9 +29,9 @@ module.exports = async (req, res) => {
       case 'clearHistory':
         return send(200, (await auth.clearLogins()) ? { ok: true } : { ok: false, err: NO_KV });
       case 'revokeOthers': {
-        if (!(await auth.revokeAll())) return send(200, { ok: false, err: NO_KV + '. Cách khác: đổi APP_PASS hoặc APP_KEY trên Vercel rồi Redeploy.' });
+        if (!(await auth.revokeAll())) return send(200, { ok: false, err: NO_KV + '. Cách khác: đổi APP_KEY trên Vercel rồi Redeploy.' });
         await auth.devKeep(S.tid);   // các thiết bị tin cậy khác cũng bị bỏ
-        res.setHeader('Set-Cookie', auth.cookie(S.tid));
+        res.setHeader('Set-Cookie', auth.cookie(S.tid, 0, S.uid));
         return send(200, { ok: true });
       }
       case 'devices': {
@@ -43,14 +43,14 @@ module.exports = async (req, res) => {
         if (S.tid !== '-') return send(200, { ok: true, id: S.tid });
         const j = await auth.devAdd(req);
         if (!j.ok) return send(200, { ok: false, err: j.err || NO_KV });
-        res.setHeader('Set-Cookie', auth.cookie(j.id, S.iat));
+        res.setHeader('Set-Cookie', auth.cookie(j.id, S.iat, S.uid));
         return send(200, { ok: true, id: j.id });
       }
       case 'untrust': {
         const id = String(b.id || S.tid);
         if (id === '-') return send(200, { ok: true });
         if (!(await auth.devDel(id))) return send(200, { ok: false, err: NO_KV });
-        if (id === S.tid) res.setHeader('Set-Cookie', auth.cookie('-'));
+        if (id === S.tid) res.setHeader('Set-Cookie', auth.cookie('-', 0, S.uid));
         return send(200, { ok: true });
       }
       default: return send(400, { ok: false, err: 'Yêu cầu không hợp lệ' });
