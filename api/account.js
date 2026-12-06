@@ -56,10 +56,10 @@ module.exports = async (req, res) => {
         const cnt = ad.readUInt32BE(33);
         if (!verifySig(rec, Buffer.concat([ad, hash]), unb(r.signature)) || ((cnt || rec.c) && cnt <= rec.c)) throw new UErr('Passkey không hợp lệ');
         rec.c = cnt; rec.l = Date.now();
-        await Promise.all([auth.kv('pk.save', { id: cid, rec }), auth.logLogin(req, 'Passkey', true)]);   // ghi bộ đếm lỗi thì vẫn cho đăng nhập
-        const did = String(b.did || '').slice(0, 40), trusted = await auth.deviceTrusted(did);
-        const uid = await auth.ownerId();
+        const uid = await auth.ownerId();   // TODO đa người dùng: lưu uid trong bản ghi passkey rồi lấy từ đó (hiện passkey vẫn là của một chủ sổ)
         if (!uid) throw new UErr('Chưa có tài khoản chủ sổ trong Supabase');
+        await Promise.all([auth.kv('pk.save', { id: cid, rec }), auth.logLogin(req, 'Passkey', true, false, uid)]);   // ghi bộ đếm lỗi thì vẫn cho đăng nhập
+        const did = String(b.did || '').slice(0, 40), trusted = await auth.deviceTrusted(did);
         res.setHeader('Set-Cookie', auth.cookie(trusted ? did : '-', 0, uid));   // giống đăng nhập mật khẩu: mặc định không tin cậy
         return send(200, { ok: true, trusted });
       }

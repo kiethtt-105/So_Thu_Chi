@@ -1,18 +1,13 @@
 // /api/store — cổng chính giữa thiết bị và Supabase (Postgres). KHÔNG dùng Redis, KHÔNG còn Google Sheet.
 // File này chỉ định tuyến; toàn bộ logic dùng chung nằm ở _lib.js (không phải route); ghi dữ liệu nằm ở hàm Postgres stc_sync (supabase_schema.sql).
 // Cùng định dạng request/response với Apps Script cũ nên app.js dùng như trước.
-const auth = require('./_lib'), { env, cleanOps, doLogin } = auth;
-const CRON_SECRET = env('CRON_SECRET');
+const auth = require('./_lib'), { cleanOps, doLogin } = auth;
 const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!auth.configured()) return res.status(200).json({ ok: false, hubErr: true, err: 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / APP_KEY / OWNER_ID trên Vercel' });
   try {
-    if (req.method === 'GET') {   // Vercel Cron: sao lưu JSON mỗi ngày
-      if (!CRON_SECRET || req.headers.authorization !== 'Bearer ' + CRON_SECRET) return res.status(200).json({ ok: true, cron: false });
-      return res.status(200).json({ ok: true, backup: await auth.backup().catch(e => ({ ok: false, err: String(e && e.message || e) })) });
-    }
     if (req.method !== 'POST') return res.status(405).json({ ok: false, err: 'Method not allowed' });
     const sfs = req.headers['sec-fetch-site'];
     if (sfs && sfs !== 'same-origin' && sfs !== 'none') return res.status(403).json({ ok: false, err: 'Forbidden' });
@@ -29,6 +24,7 @@ module.exports = async (req, res) => {
       res.setHeader('Set-Cookie', auth.cookie(S.tid, 0, S.uid));
       return res.status(200).json({ ok: true });
     }
+    // Sao lưu theo yêu cầu: trả { ok, name, n, at, data } để app tự tải xuống thành file. Máy chủ không lưu bản sao nào (không cron, không Storage).
     if (body.backupNow) return res.status(200).json(await auth.backup(S.uid).catch(e => ({ ok: false, err: String(e && e.message || e) })));
     if (body.img) {
       try { return res.status(200).json(await auth.imgUpload(S.uid, body.img)); }

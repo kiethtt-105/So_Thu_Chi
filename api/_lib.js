@@ -1,7 +1,7 @@
 // _lib.js — toàn bộ phần dùng chung của /api, bản Supabase (thay Google Sheet / Apps Script / Kv.gs). Tên bắt đầu bằng "_" nên Vercel KHÔNG coi là API route.
 //  1. Cấu hình + gọi Supabase (REST, Storage, Auth)   2. Kho khóa-giá trị (bảng props, cfg): passkey, thiết bị tin cậy, lịch sử đăng nhập
 //  3. Cookie đăng nhập + thiết bị tin cậy   4. sync(): gọi hàm Postgres stc_sync   5. Ảnh đính kèm (Storage)   6. Kiểm tra giao dịch
-//  7. WebAuthn   8. Đăng nhập (email + mật khẩu của Supabase Auth)   9. Sao lưu
+//  7. WebAuthn   8. Đăng nhập (email + mật khẩu của Supabase Auth)   9. Sao lưu (chỉ khi người dùng yêu cầu)
 // Không dùng thư viện ngoài: chỉ fetch tới Supabase.
 const crypto = require('crypto');
 
@@ -176,6 +176,13 @@ async function ownerId() {
   return _owner;
 }
 
+// Cờ quản trị: đọc từ bảng profiles mỗi lần cần (cột is_admin), KHÔNG đưa vào cookie và không tin gì từ trình duyệt gửi lên.
+async function isAdmin(uid) {
+  if (!UID_RE.test(String(uid || ''))) return false;
+  try { const a = await rest('GET', 'profiles?select=is_admin&user_id=eq.' + uid + '&limit=1'); return !!(a && a[0] && a[0].is_admin === true); }
+  catch (e) { return false; }
+}
+
 // ===================== 3. COOKIE ĐĂNG NHẬP + THIẾT BỊ TIN CẬY =====================
 // Cookie HttpOnly: <iat_ms>.<exp_s>.<tid>.<uid>.<chữ ký HMAC>. tid = '-' (thiết bị KHÔNG tin cậy, mặc định) hoặc mã thiết bị tin cậy (có mục DEV_<tid> trong bảng props).
 //  Không tin cậy: hết hạn cố định 12 giờ sau khi đăng nhập, không gia hạn.
@@ -261,23 +268,57 @@ function devName(req) {
   const br = /Edg\//.test(u) ? 'Edge' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'Trình duyệt';
   return br + (os ? ' · ' + os : '');
 }
-// Báo Telegram thẳng từ server (telegram.js cần cookie đăng nhập nên không dùng được ở đây). Tắt: đặt ALERT_LOGIN=0 trên Vercel.
-async function tgAlert(text, silent) {
-  const T = env('TG_TOKEN'), C = env('TG_CHAT_ID');
-  if (!T || !C || env('ALERT_LOGIN') === '0') return;
-  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 5000);
+// ---- Telegram của TỪNG người dùng: mỗi người tự cấu hình bot riêng (bảng tg_settings) ----
+// Token được mã hóa AES-256-GCM bằng khóa lấy từ APP_KEY; bảng bật RLS không có policy nên trình duyệt không đọc được.
+// Đổi APP_KEY => token đã lưu không giải mã được nữa (coi như chưa cấu hình), người dùng phải nhập lại token.
+const tgKey = () => hash('stc-tg|' + APP_KEY);
+function tgEnc(s) {
+  const iv = crypto.randomBytes(12), c = crypto.createCipheriv('aes-256-gcm', tgKey(), iv);
+  const e = Buffer.concat([c.update(String(s), 'utf8'), c.final()]);
+  return [iv, c.getAuthTag(), e].map(b => b.toString('base64url')).join('.');
+}
+function tgDec(s) {
   try {
-    await fetch('https://api.telegram.org/bot' + T + '/sendMessage', { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: C, text, disable_notification: !!silent }) });
-  } catch (e) { } finally { clearTimeout(tm); }
+    const [iv, tag, e] = String(s).split('.').map(x => Buffer.from(x, 'base64url'));
+    const d = crypto.createDecipheriv('aes-256-gcm', tgKey(), iv); d.setAuthTag(tag);
+    return Buffer.concat([d.update(e), d.final()]).toString('utf8');
+  } catch (e) { return ''; }
+}
+async function tgGet(uid) {   // { token, chat, bot } hoặc null nếu chưa cấu hình. Ném lỗi nếu không đọc được Supabase.
+  if (!UID_RE.test(String(uid || ''))) return null;
+  const a = await rest('GET', 'tg_settings?select=token_enc,chat_id,bot&user_id=eq.' + uid + '&limit=1');
+  const r = a && a[0], token = r ? tgDec(r.token_enc) : '';
+  return token && r.chat_id ? { token, chat: r.chat_id, bot: r.bot || '' } : null;
+}
+const tgSet = (uid, token, chat, bot) => rest('POST', 'tg_settings?on_conflict=user_id', [{ user_id: uid, token_enc: tgEnc(token), chat_id: String(chat), bot: String(bot || ''), updated_at: new Date().toISOString() }], 'resolution=merge-duplicates,return=minimal');
+const tgDel = uid => rest('DELETE', 'tg_settings?user_id=eq.' + uid, undefined, 'return=minimal');
+async function tgCall(token, method, payload, ms) {   // trả về JSON của Telegram ({ ok, result | description }); không bao giờ ném lỗi (và không để token lọt vào thông báo lỗi)
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 15000);
+  try {
+    const r = await fetch('https://api.telegram.org/bot' + token + '/' + method, { method: 'POST', signal: ac.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {}) });
+    return await r.json();
+  } catch (e) { return { ok: false, description: e && e.name === 'AbortError' ? 'Telegram phản hồi quá chậm' : 'Không gọi được Telegram' }; }
+  finally { clearTimeout(tm); }
+}
+async function tgSend(uid, text, silent, ms) {   // { ok:true, none:true } nếu người dùng chưa cấu hình bot
+  let s; try { s = await tgGet(uid); } catch (e) { return { ok: false, err: netErr(e) }; }
+  if (!s) return { ok: true, none: true };
+  const j = await tgCall(s.token, 'sendMessage', { chat_id: s.chat, text, disable_notification: !!silent }, ms);
+  return j.ok ? { ok: true } : { ok: false, err: j.description || 'Telegram từ chối' };
+}
+// Cảnh báo đăng nhập gửi bằng bot của CHÍNH người đó (telegram.js cần cookie nên không dùng được ở đây). Không rõ người dùng / chưa cấu hình thì bỏ qua. Tắt hẳn: ALERT_LOGIN=0 trên Vercel.
+async function tgAlert(uid, text, silent) {
+  if (!uid || env('ALERT_LOGIN') === '0') return;
+  try { await tgSend(uid, text, silent, 5000); } catch (e) { }
 }
 const vnTime = t => new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
-async function logLogin(req, method, good, lock) {   // không bao giờ ném lỗi, không làm hỏng đăng nhập nếu Supabase lỗi. Trả { locked, wait } khi IP đang bị khóa, hoặc { n } = số lần sai còn hiệu lực. lock=true: áp giới hạn sai mật khẩu theo bảng props
+async function logLogin(req, method, good, lock, uid) {   // không bao giờ ném lỗi, không làm hỏng đăng nhập nếu Supabase lỗi. Trả { locked, wait } khi IP đang bị khóa, hoặc { n } = số lần sai còn hiệu lực. lock=true: áp giới hạn sai mật khẩu theo bảng props
   const now = Date.now(), ip = clientIp(req), d = devName(req);
   try {
     const j = await kv('log.add', { good: !!good, lim: lock ? FAIL_MAX : 0, win: FAIL_WIN, rec: { t: now, ip, d, m: method, ok: good ? 1 : 0 } });
     if (!j.ok) return {};
     if (j.locked) {
-      await tgAlert('🚨 Nhập ĐÚNG mật khẩu nhưng IP đang bị khóa — Sổ Thu Chi\nIP: ' + ip + '\n' + d + '\n🕒 ' + vnTime(now) + '\nCó thể kẻ lạ đã đoán được mật khẩu: nên đổi APP_PASS.', false);
+      await tgAlert(uid, '🚨 Nhập ĐÚNG mật khẩu nhưng IP đang bị khóa — Sổ Thu Chi\nIP: ' + ip + '\n' + d + '\n🕒 ' + vnTime(now) + '\nCó thể kẻ lạ đã đoán được mật khẩu: nên đổi APP_PASS.', false);
       return { locked: true, wait: j.wait || 900 };
     }
     let alert = null;
@@ -292,7 +333,7 @@ async function logLogin(req, method, good, lock) {   // không bao giờ ném l�
       const n = j.n || 0;
       if (n === 3 || n === 5) alert = { silent: false, text: '⚠️ Sai mật khẩu ' + n + ' lần liên tiếp — Sổ Thu Chi\nIP: ' + ip + '\n' + d + (n >= 5 ? '\nIP này đã bị khóa 15 phút.' : '') + '\n🕒 ' + vnTime(now) };
     }
-    if (alert) await tgAlert(alert.text, alert.silent);
+    if (alert) await tgAlert(uid, alert.text, alert.silent);
     return { n: j.n || 0 };
   } catch (e) { return {}; }
 }
@@ -309,7 +350,7 @@ async function clearLogins() { return !!(await kv('log.clear')).ok; }
 async function sync(uid, body, ms) {
   try {
     const j = await rest('POST', 'rpc/stc_sync', { p_uid: uid, p_ops: body.ops || [], p_rev: body.rev || '', p_fast: !!body.fast, p_sid: body.sid || '' }, undefined, ms || 50000);
-    if (j && Array.isArray(j.purged)) { if (j.purged.length) imgDeleteNotes(j.purged).catch(() => { }); delete j.purged; }   // xóa vĩnh viễn: dọn file ảnh không còn ai dùng (nền, không chặn)
+    if (j && Array.isArray(j.purged)) { if (j.purged.length) imgDeleteNotes(uid, j.purged).catch(() => { }); delete j.purged; }   // xóa vĩnh viễn: dọn file ảnh không còn ai dùng (nền, không chặn)
     return j;
   } catch (e) {
     if (e.code === 'P0001') return { ok: false, reject: true, err: e.message };   // [SỬA 3] reject:true để app.js không thử lại vô ích
@@ -337,20 +378,27 @@ async function imgFetch(uid, f) {   // f = "<uid>/<file>": chỉ đọc ảnh c�
   const r = await sb('/storage/v1/object/receipts/' + f, { method: 'GET' }, 30000);
   return r.ok ? r : null;
 }
-// [SỬA 4] Ảnh còn được giao dịch khác (vd bản "Nhân đôi") hoặc mục thùng rác khác dùng thì KHÔNG xóa file.
+// [SỬA 4] Ảnh còn được giao dịch khác (vd bản "Nhân đôi") hoặc mục thùng rác khác DÙNG CỦA CHÍNH NGƯỜI NÀY thì KHÔNG xóa file.
 // Hàm này chạy SAU khi stc_sync đã xóa dòng bị purge, nên kết quả không tự tính chính giao dịch vừa xóa. Lỗi truy vấn: giữ ảnh cho an toàn.
-async function imgInUse(p) {
+async function imgInUse(uid, p) {
   const q = enc('*' + p + '*');
   try {
-    const a = await rest('GET', 'transactions?select=id&note=like.' + q + '&limit=1');
+    const a = await rest('GET', 'transactions?select=id&user_id=eq.' + uid + '&note=like.' + q + '&limit=1');
     if (a && a.length) return true;
-    const b = await rest('GET', 'trash?select=seq&restored=eq.&note=like.' + q + '&limit=1');
+    const b = await rest('GET', 'trash?select=seq&user_id=eq.' + uid + '&restored=eq.&note=like.' + q + '&limit=1');
     return !!(b && b.length);
   } catch (e) { return true; }
 }
-async function imgDeleteNotes(notes) {
-  const all = new Set(); (notes || []).forEach(n => (String(n).match(IMG_RE) || []).forEach(u => all.add(u.slice('/api/img?f='.length))));
-  const paths = []; for (const p of all) if (!(await imgInUse(p))) paths.push(p);
+// Chỉ xóa file nằm trong thư mục của CHÍNH người dùng này (<uid>/<tên file>). Ghi chú là chữ người dùng tự nhập, nên link trỏ tới ảnh của
+// người khác (hoặc có "..") bị bỏ qua: không ai xóa được ảnh của người khác bằng cách dán link vào ghi chú rồi xóa giao dịch.
+async function imgDeleteNotes(uid, notes) {
+  if (!UID_RE.test(String(uid || ''))) return;
+  const own = uid + '/', all = new Set();
+  (notes || []).forEach(n => (String(n).match(IMG_RE) || []).forEach(u => {
+    const p = u.slice('/api/img?f='.length), name = p.slice(own.length);
+    if (p.startsWith(own) && !p.includes('..') && /^\w[\w.-]{0,149}$/.test(name)) all.add(p);
+  }));
+  const paths = []; for (const p of all) if (!(await imgInUse(uid, p))) paths.push(p);
   if (paths.length) await sb('/storage/v1/object/receipts', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: paths }) }, 20000);
 }
 
@@ -430,6 +478,11 @@ async function verifyPassword(email, pw) {
   if (r.status === 400 || r.status === 401 || r.status === 422) return null;   // sai email / mật khẩu, hoặc tài khoản chưa xác nhận
   throw new Error('Supabase Auth HTTP ' + r.status);
 }
+// Chỉ để gửi cảnh báo "sai mật khẩu liên tiếp" về bot Telegram của đúng chủ tài khoản (phản hồi cho người nhập sai vẫn y hệt nhau). Lỗi thì trả null.
+async function uidByEmail(email) {
+  try { const r = await rest('POST', 'rpc/stc_uid_by_email', { p_email: email }); return UID_RE.test(String(r)) ? String(r) : null; }
+  catch (e) { return null; }
+}
 const memFail = new Map();
 async function doLogin(req, res, body) {
   const ip = clientIp(req), now = Date.now();
@@ -442,11 +495,12 @@ async function doLogin(req, res, body) {
   catch (e) { return res.status(200).json({ ok: false, net: true, err: netErr(e) }); }
   if (!v) {
     if (m) m.n++; else memFail.set(ip, { n: 1, exp: now + FAIL_WIN });
-    const [r] = await Promise.all([logLogin(req, 'Sai mật khẩu', false, true), new Promise(r => setTimeout(r, 500))]);
+    const fuid = email ? await uidByEmail(email) : null;
+    const [r] = await Promise.all([logLogin(req, 'Sai mật khẩu', false, true, fuid), new Promise(r => setTimeout(r, 500))]);
     if (r && r.n >= FAIL_MAX) memFail.set(ip, { n: FAIL_MAX, exp: Date.now() + FAIL_WIN });
     return res.status(200).json({ ok: false, err: 'Sai mật khẩu' });
   }
-  const r = await logLogin(req, 'Mật khẩu', true, true);
+  const r = await logLogin(req, 'Mật khẩu', true, true, v.uid);
   if (r && r.locked) {   // đúng mật khẩu nhưng IP đã sai quá nhiều lần: vẫn từ chối
     memFail.set(ip, { n: FAIL_MAX, exp: Date.now() + r.wait * 1000 });
     return res.status(429).json({ ok: false, wait: r.wait, err: 'Thử sai quá nhiều lần' });
@@ -457,32 +511,27 @@ async function doLogin(req, res, body) {
   return res.status(200).json({ ok: true, trusted });
 }
 
-// ===================== 9. SAO LƯU (Supabase Storage, bucket "backups") =====================
-const BACKUP_KEEP = 14;
+// ===================== 9. SAO LƯU (chỉ khi người dùng yêu cầu — máy chủ KHÔNG lưu bản sao nào) =====================
+// Đọc toàn bộ dữ liệu của người dùng rồi trả về cho trình duyệt tự tải xuống thành file .json (cùng định dạng migrate.js nạp lại được).
+// Không ghi vào Storage / bảng nào, không có cron. uid là người đang đăng nhập (store.js truyền S.uid); không còn nhánh "mặc định chủ sổ".
 async function backup(uid) {
-  uid = uid || await ownerId();
-  if (!uid) return { ok: false, err: 'Chưa có tài khoản chủ sổ' };
+  if (!UID_RE.test(String(uid || ''))) return { ok: false, err: 'Chưa đăng nhập' };
   const j = await sync(uid, { ops: [], rev: '' }, 30000);
   if (!j.ok) return { ok: false, err: j.err || 'Không đọc được dữ liệu' };
   const cj = await kv('cfg.sync', { uid, cfg: { get: true } });   // sổ nợ, định kỳ, thẻ, nhắc nhở...
-  const cfg = {}; if (cj.ok) Object.keys(cj.cfg || {}).forEach(k => { cfg[k] = cj.cfg[k].v; });
+  if (!cj.ok) return { ok: false, err: 'Không đọc được cài đặt: ' + (cj.err || 'lỗi không rõ') };   // file này là bản sao DUY NHẤT của người dùng nên không được thiếu phần cài đặt mà vẫn báo thành công
+  const cfg = {}; Object.keys(cj.cfg || {}).forEach(k => { cfg[k] = cj.cfg[k].v; });
   const data = { app: 'so-thu-chi', v: 1, at: new Date().toISOString(), rev: String(j.rev || ''), tx: j.tx || [], acc: j.acc || [], cat: j.cat || [], lim: j.lim || [], trash: j.trash || [], cfg };
-  const buf = Buffer.from(JSON.stringify(data)), day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10), path = uid + '/stc-' + day + '.json';
-  try {
-    const r = await sb('/storage/v1/object/backups/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-upsert': 'true' }, body: buf }, 40000);
-    if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) { } return { ok: false, err: 'Không ghi được bản sao lưu: ' + (m || 'HTTP ' + r.status) }; }
-    const lr = await sb('/storage/v1/object/list/backups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: uid, limit: 200, sortBy: { column: 'name', order: 'desc' } }) }, 20000);
-    const files = lr.ok ? (await lr.json()).map(x => x.name).filter(n => /^stc-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse() : [];
-    const old = files.slice(BACKUP_KEEP).map(n => uid + '/' + n);
-    if (old.length) await sb('/storage/v1/object/backups', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: old }) }, 20000);
-  } catch (e) { return { ok: false, err: netErr(e) }; }
-  return { ok: true, n: data.tx.length, at: data.at, size: buf.length, url: '' };
+  const day = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
+  return { ok: true, name: 'stc-' + day + '.json', n: data.tx.length, at: data.at, data };
 }
 
 module.exports = {
   // cấu hình / xác thực
   env, configured, kv, ok, session, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins,
-  deviceTrusted, devAdd, devList, devDel, devKeep, ownerId, FAIL_MAX, FAIL_WIN,
+  deviceTrusted, devAdd, devList, devDel, devKeep, ownerId, isAdmin, FAIL_MAX, FAIL_WIN,
+  // telegram theo từng người dùng
+  tgGet, tgSet, tgDel, tgCall, tgSend,
   // dữ liệu / ảnh / kiểm tra / đăng nhập / sao lưu
   sync, imgUpload, imgFetch, imgDeleteNotes, IMG_RE, cleanOps, cleanRow, doLogin, verifyPassword, backup,
   // webauthn
