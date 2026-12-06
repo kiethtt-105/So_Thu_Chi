@@ -7,7 +7,7 @@ const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  if (!auth.configured()) return res.status(200).json({ ok: false, hubErr: true, err: 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / APP_KEY trên Vercel' });
+  if (!auth.configured()) return res.status(200).json({ ok: false, hubErr: true, err: 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / APP_KEY / OWNER_ID trên Vercel' });
   try {
     if (req.method === 'GET') {   // Vercel Cron: sao lưu JSON mỗi ngày
       if (!CRON_SECRET || req.headers.authorization !== 'Bearer ' + CRON_SECRET) return res.status(200).json({ ok: true, cron: false });

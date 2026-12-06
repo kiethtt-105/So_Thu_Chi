@@ -1,16 +1,20 @@
-// migrate.js — chuyển dữ liệu từ bản sao lưu JSON của Sổ Thu Chi (Google Sheet) sang Supabase.
+// scripts/migrate.js — chuyển dữ liệu từ bản sao lưu JSON của Sổ Thu Chi (Google Sheet) sang Supabase.
+// ĐẶT Ở THƯ MỤC scripts/ (KHÔNG để trong api/: Vercel sẽ coi là một API route và deploy lỗi).
 // Chạy trên máy bạn (Node 18+), KHÔNG chạy trên Vercel. Khóa service_role chỉ nằm trong biến môi trường của terminal, không gửi vào chat.
-//   Kiểm tra trước (không cần mạng, không ghi gì):  node migrate.js backup.json --dry
-//   Chuyển thật:  SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node migrate.js backup.json
+//   Kiểm tra trước (không cần mạng, không ghi gì):  node scripts/migrate.js backup.json --dry
+//   Chuyển thật:  SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... node scripts/migrate.js backup.json
 //   Chạy lại khi sổ trên Supabase đã có dữ liệu:    thêm --force (XÓA dữ liệu sổ hiện có trên Supabase rồi nạp lại)
 // Chủ sổ: lấy người dùng duy nhất trong Supabase Auth, hoặc đặt OWNER_ID=<uuid>.
 const fs = require('fs');
 const args = process.argv.slice(2), file = args.find(a => !a.startsWith('--')), DRY = args.includes('--dry'), FORCE = args.includes('--force');
-if (!file) { console.error('Cách dùng: node migrate.js <file-sao-luu.json> [--dry] [--force]'); process.exit(1); }
+if (!file) { console.error('Cách dùng: node scripts/migrate.js <file-sao-luu.json> [--dry] [--force]'); process.exit(1); }
 const env = k => String(process.env[k] || '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
 const URL_ = env('SUPABASE_URL').replace(/\/+$/, ''), KEY = env('SUPABASE_SERVICE_ROLE_KEY');
 
 const TYPES = ['Chi', 'Thu', 'Chuyển khoản', 'Điều chỉnh'], ACC_TYPES = ['Tiền mặt', 'Ngân hàng', 'Thẻ tín dụng', 'Ví điện tử', 'Tiết kiệm', 'Giữ Hộ'];
+// Giới hạn mà các hàm Postgres (stc_acc_save / stc_cat_save / stc_lim_set) áp khi THÊM MỚI qua app. migrate.js ghi thẳng nên không bị chặn,
+// nhưng nếu nạp vượt mức thì sau đó app sẽ không cho thêm mới cho tới khi bạn xóa bớt.
+const LIMITS = { acc: 20, cat: 100, lim: 200 };
 const str = v => v == null ? '' : String(v).trim(), int = v => { const n = Number(v); return Number.isFinite(n) && Math.abs(n - Math.round(n)) < 1e-6 ? Math.round(n) : null; };
 const newId = () => 'm' + Math.random().toString(36).slice(2, 11);
 
@@ -57,12 +61,15 @@ const cfg = Object.keys(raw.cfg || {}).filter(k => CFG_KEYS.includes(k) && raw.c
 const driveImgs = tx.filter(t => /drive\.google\.com\/file\/d\//.test(t.note)).length;
 const warn = [];
 tx.forEach(t => { if (t.acc && !seenAcc.has(t.acc)) warn.push('giao dịch ' + t.id + ' dùng tài khoản không có trong danh sách: "' + t.acc + '"'); });
+if (acc.length > LIMITS.acc) warn.push('có ' + acc.length + ' tài khoản, vượt giới hạn ' + LIMITS.acc + ' của app: vẫn nạp được, nhưng sau đó app sẽ không cho thêm tài khoản mới cho tới khi bạn xóa bớt');
+if (cat.length > LIMITS.cat) warn.push('có ' + cat.length + ' hạng mục, vượt giới hạn ' + LIMITS.cat + ' của app: vẫn nạp được, nhưng sau đó app sẽ không cho thêm hạng mục mới cho tới khi bạn xóa bớt');
+if (lim.length > LIMITS.lim) warn.push('có ' + lim.length + ' hạn mức, vượt giới hạn ' + LIMITS.lim + ' của app: vẫn nạp được, nhưng sau đó app sẽ không cho thêm hạn mức mới cho tới khi bạn xóa bớt');
 console.log('Từ file: ' + (raw.tx || []).length + ' giao dịch, ' + (raw.acc || []).length + ' tài khoản, ' + (raw.cat || []).length + ' hạng mục, ' + (raw.lim || []).length + ' hạn mức, ' + (raw.trash || []).length + ' mục thùng rác, ' + Object.keys(raw.cfg || {}).length + ' cài đặt.');
 console.log('Sẽ nạp : ' + tx.length + ' giao dịch, ' + acc.length + ' tài khoản, ' + cat.length + ' hạng mục, ' + lim.length + ' hạn mức, ' + trash.length + ' thùng rác, ' + cfg.length + ' cài đặt.');
 if (fixedIds) console.log('Đã cấp mã mới cho ' + fixedIds + ' giao dịch thiếu / trùng mã.');
 if (driveImgs) console.log(driveImgs + ' giao dịch có ảnh ở Google Drive: giữ nguyên link, app vẫn hiện được khi bạn đăng nhập Google trên trình duyệt.');
 if (skipped.length) { console.log('\nBỎ QUA ' + skipped.length + ' dòng không hợp lệ:'); skipped.slice(0, 30).forEach(s => console.log(' - ' + s)); if (skipped.length > 30) console.log(' … và ' + (skipped.length - 30) + ' dòng nữa'); }
-if (warn.length) { console.log('\nCảnh báo (' + warn.length + ', vẫn nạp):'); warn.slice(0, 10).forEach(s => console.log(' - ' + s)); }
+if (warn.length) { console.log('\nCảnh báo (' + warn.length + ', vẫn nạp):'); warn.slice(0, 10).forEach(s => console.log(' - ' + s)); if (warn.length > 10) console.log(' … và ' + (warn.length - 10) + ' cảnh báo nữa'); }
 if (DRY) { console.log('\n--dry: chưa ghi gì lên Supabase.'); process.exit(0); }
 
 // ---------- ghi lên Supabase ----------

@@ -5380,6 +5380,7 @@ function wipeLocal() {
     if (localStorage.wipeLock !== '1') return;
     if (typeof OB !== 'undefined' && OB && OB.n) return;
     try { localStorage.removeItem('cache'); } catch (e) { }
+    try { if (window.caches) caches.delete('stc-rt'); } catch (e) { }
     try { KV.put('cache', ''); } catch (e) { }
 }
 document.addEventListener('change', e => {
