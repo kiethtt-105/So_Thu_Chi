@@ -1,4 +1,4 @@
-const auth = require('./_auth');
+const auth = require('./_lib');
 const crypto = require('crypto');
 const env = auth.env;
 

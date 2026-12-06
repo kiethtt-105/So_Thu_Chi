@@ -5,7 +5,7 @@
 //  devices       : danh sách thiết bị tin cậy + mã thiết bị hiện tại (me = '-' nghĩa là máy này không tin cậy)
 //  trust         : tin cậy máy này (tối đa 10 thiết bị)
 //  untrust       : bỏ tin cậy một thiết bị (mặc định máy này)
-const auth = require('./_auth');
+const auth = require('./_lib');
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');

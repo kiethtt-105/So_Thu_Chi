@@ -1,10 +1,10 @@
 // /api/account — passkey (WebAuthn). KHÔNG dùng Redis.
 // Đăng nhập bằng passkey thành công => cấp đúng cookie như đăng nhập mật khẩu (auth.cookie()). Thêm / xem / xóa passkey cần đang đăng nhập.
 // Kho passkey + challenge: Apps Script (Kv.gs: pk.count / pk.info / pk.opts / pk.prep / pk.save / pk.add / pk.del), challenge dùng một lần, hạn 120 giây.
-// Phần mã hóa WebAuthn nằm ở _webauthn.js.
+// Phần mã hóa WebAuthn nằm trong _lib.js.
 const crypto = require('crypto');
-const auth = require('./_auth');
-const { UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig } = require('./_webauthn');
+const auth = require('./_lib');
+const { UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig } = auth;
 const MAX = 10, ALGS = [-7, -8, -257];   // ES256, EdDSA, RS256
 const ipOf = auth.clientIp;
 

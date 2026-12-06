@@ -1,11 +1,7 @@
 // /api/store — cổng chính giữa thiết bị và Google Sheet (Apps Script). KHÔNG dùng Redis.
-// File này chỉ định tuyến; logic nằm ở các module "_" (không phải route):
-//   _auth.js (cookie, kho Kv)  _login.js (đăng nhập mật khẩu)  _validate.js (kiểm tra giao dịch)
-//   _sheet.js (gọi Apps Script)  _backup.js (sao lưu Drive)
+// File này chỉ định tuyến; toàn bộ logic dùng chung nằm ở _lib.js (không phải route).
 // Cùng định dạng request/response với Apps Script nên app.js dùng như cũ.
-const auth = require('./_auth'), env = auth.env;
-const { sheet } = require('./_sheet'), { cleanOps } = require('./_validate');
-const { backupDrive } = require('./_backup'), { doLogin } = require('./_login');
+const auth = require('./_lib'), { env, sheet, cleanOps, backupDrive, doLogin } = auth;
 const APP_KEY = env('APP_KEY'), APP_API = env('APP_API'), APP_PASS = env('APP_PASS'), CRON_SECRET = env('CRON_SECRET');
 const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
 

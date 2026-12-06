@@ -1,10 +1,16 @@
-// Xác thực phía server. File bắt đầu bằng "_" nên Vercel KHÔNG coi là một API route.
+// _lib.js — toàn bộ phần dùng chung của /api (gộp từ _auth, _sheet, _validate, _webauthn, _login, _backup). File bắt đầu bằng "_" nên Vercel KHÔNG coi là API route.
+//  1. Xác thực: cookie HMAC, thiết bị tin cậy, lịch sử đăng nhập, kho Kv (Apps Script)   2. sheet(): gọi Apps Script
+//  3. cleanOps(): kiểm tra giao dịch   4. WebAuthn (passkey)   5. doLogin()   6. backupDrive()
+const crypto = require('crypto');
+
+
+
+// ===================== 1. XÁC THỰC (cookie, thiết bị tin cậy, Kv) =====================
 // APP_PASS / APP_KEY chỉ nằm trong biến môi trường của server. Đăng nhập đúng -> cookie HttpOnly có chữ ký HMAC.
 // Cookie: <iat_ms>.<exp_s>.<tid>.<chữ ký>. tid = '-' (thiết bị KHÔNG tin cậy, mặc định) hoặc mã thiết bị tin cậy (có mục DEV_<tid> trong Google Sheet).
 //  Không tin cậy: hết hạn cố định 12 giờ sau khi đăng nhập, không gia hạn.
 //  Tin cậy: hạn trượt, mỗi lần dùng gia hạn thêm 24 giờ (hết hạn nếu 24 giờ không mở), tối đa 30 ngày kể từ lúc đăng nhập. Bỏ thiết bị khỏi danh sách = cookie đó mất hiệu lực (trong ~10 giây).
 //  "Đăng xuất tất cả" = ghi mốc thời gian vào Apps Script (REVOKED); cookie cấp trước mốc đó bị loại.
-const crypto = require('crypto');
 const env = k => String(process.env[k] || '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();   // bỏ dấu nháy / khoảng trắng thừa
 const APP_PASS = env('APP_PASS'), APP_KEY = env('APP_KEY'), APP_API = env('APP_API');
 const num = (k, d) => Number(env(k)) > 0 ? Number(env(k)) : d;
@@ -150,4 +156,131 @@ async function loginList() {   // null = không đọc được từ Apps Script
   return (j.list || []).concat(j.fails || []).sort((x, y) => y.t - x.t).slice(0, 60);
 }
 async function clearLogins() { return !!(await kv('log.clear')).ok; }
-module.exports = { env, kv, ok, session, secretOk, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins, deviceTrusted, devAdd, devList, devDel, devKeep, FAIL_MAX, FAIL_WIN };
+
+// ===================== 2. GỌI APPS SCRIPT (Google Sheet) =====================
+async function sheet(body, ms) {
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), ms || 45000);
+  try {
+    const r = await fetch(APP_API, { method: 'POST', signal: ac.signal, body: JSON.stringify(Object.assign({ key: APP_KEY }, body)) });
+    const txt = await r.text();
+    try { return JSON.parse(txt); }
+    catch (x) { return { ok: false, net: true, hubErr: true, err: 'Apps Script không trả về JSON (HTTP ' + r.status + '). Kiểm tra: Deploy > Web app > Who has access = Anyone, và đã deploy phiên bản mới' }; }
+  } catch (e) {
+    return { ok: false, net: true, hubErr: true, err: e && e.name === 'AbortError' ? 'Google Sheet phản hồi quá chậm' : 'Không kết nối được Google Sheet' };
+  } finally { clearTimeout(tm); }
+}
+
+// ===================== 3. KIỂM TRA GIAO DỊCH =====================
+const TX_TYPES = new Set(['Chi', 'Thu', 'Chuyển khoản', 'Điều chỉnh']);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MAX_OPS = 500, MAX_AMT = 1e12;
+function cleanRow(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return { err: 'Giao dịch không hợp lệ' };
+  const id = String(r.id == null ? '' : r.id);
+  if (!id || id.length > 64) return { err: 'Mã giao dịch không hợp lệ' };
+  if (!TX_TYPES.has(r.type)) return { err: 'Loại giao dịch không hợp lệ' };
+  if (!DATE_RE.test(String(r.date || ''))) return { err: 'Ngày giao dịch không hợp lệ (cần dạng YYYY-MM-DD)' };
+  if (typeof r.amount !== 'number' && !(typeof r.amount === 'string' && r.amount.trim())) return { err: 'Thiếu số tiền' };
+  const a = Number(r.amount);
+  if (!isFinite(a) || Math.abs(a) > MAX_AMT) return { err: 'Số tiền không hợp lệ' };
+  if (Math.abs(a - Math.round(a)) > 1e-6) return { err: 'Số tiền phải là số nguyên (không dùng dấu thập phân)' };
+  const amount = Math.round(a);
+  if (amount === 0) return { err: 'Số tiền phải khác 0' };
+  if (amount < 0 && r.type !== 'Điều chỉnh') return { err: 'Số tiền phải lớn hơn 0' };
+  const acc = String(r.acc == null ? '' : r.acc).trim(), to = String(r.accTo == null ? '' : r.accTo).trim();
+  if (!acc || acc.length > 100) return { err: 'Thiếu tài khoản' };
+  if (r.type === 'Chuyển khoản') {
+    if (!to) return { err: 'Chuyển khoản thiếu tài khoản nhận' };
+    if (to === acc) return { err: 'Tài khoản nguồn và nhận phải khác nhau' };
+  }
+  // Chuỗi người dùng / AI nhập đi thẳng vào Google Sheet: cắt độ dài, và nếu bắt đầu bằng ký tự công thức (= @ hoặc +/- kèm chữ) thì thêm dấu cách đầu để Sheets coi là chữ thường
+  const safe = (v, n) => { const s = String(v == null ? '' : v).slice(0, n); return /^[=@]|^[+\-](?=[A-Za-z(])/.test(s) ? ' ' + s : s; };
+  const out = { amount };
+  if ('note' in r) out.note = safe(r.note, 2000);
+  if ('cat' in r) out.cat = safe(r.cat, 100);
+  if ('sub' in r) out.sub = safe(r.sub, 100);
+  return { row: Object.assign({}, r, out) };
+}
+function cleanOps(ops) {
+  if (ops.length > MAX_OPS) return { err: 'Quá nhiều thao tác trong một lần gửi' };
+  const out = [];
+  for (const x of ops) {
+    if (x && x.op === 'tx.save') {
+      const c = cleanRow(x.row);
+      if (c.err) return { err: c.err };
+      out.push(Object.assign({}, x, { row: c.row }));
+    } else if (x && (x.op === 'tx.del' || x.op === 'tx.purge') && typeof x.id !== 'string' && typeof x.id !== 'number') return { err: 'Thiếu mã giao dịch cần xóa' };
+    else out.push(x);
+  }
+  return { ops: out };
+}
+
+// ===================== 4. WEBAUTHN (PASSKEY) =====================
+class UErr extends Error { }   // lỗi cho người dùng thấy; lỗi khác chỉ báo chung chung
+const b64 = b => Buffer.from(b).toString('base64url'), unb = s => Buffer.from(String(s || ''), 'base64url');
+const sha = b => crypto.createHash('sha256').update(b).digest();
+const parse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
+function site(req) {   // tên miền (rpId) và origin mà trình duyệt đang dùng
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim(), id = host.replace(/:\d+$/, '');
+  const proto = /^(localhost|127\.0\.0\.1)$/.test(id) ? String(req.headers['x-forwarded-proto'] || 'http') : 'https';
+  return { id, origin: proto + '://' + host };
+}
+const newChallenge = () => b64(crypto.randomBytes(32));
+function readClient(req, cdB64, type) {   // kiểm clientDataJSON (loại, origin); challenge do Kv.gs tiêu thụ ở bước sau
+  const buf = unb(cdB64), S = site(req), cd = parse(buf.toString('utf8'));
+  if (!cd || cd.type !== type || cd.origin !== S.origin || typeof cd.challenge !== 'string' || cd.challenge.length > 100) throw new UErr('Dữ liệu xác thực không hợp lệ');
+  return { hash: sha(buf), S, ch: cd.challenge };
+}
+function pubKey(spki) { return crypto.createPublicKey({ key: spki, format: 'der', type: 'spki' }); }
+const verifySig = (rec, data, sig) => { try { return crypto.verify(rec.a === -8 ? null : 'sha256', data, pubKey(unb(rec.k)), sig); } catch (e) { return false; } };
+
+// ===================== 5. ĐĂNG NHẬP BẰNG MẬT KHẨU =====================
+// Đăng nhập bằng mật khẩu. Giới hạn thử sai tính ở Google Sheet (log.add): 5 lần sai trong 15 phút từ một IP thì khóa, kể cả khi sau đó nhập đúng.
+// Bộ đếm trong bộ nhớ chỉ là lớp chặn nhanh, không phải nguồn sự thật nên không sao nếu Vercel khởi động lại.
+// Thành công => cookie HttpOnly. Mặc định thiết bị KHÔNG tin cậy (hạn 12 giờ); gửi kèm did của thiết bị đã được tin cậy thì cấp cookie tin cậy.
+
+const memFail = new Map();
+async function doLogin(req, res, body) {
+  const ip = clientIp(req), now = Date.now();
+  for (const [k, v] of memFail) if (v.exp < now) memFail.delete(k);
+  const m = memFail.get(ip);
+  if (m && m.n >= FAIL_MAX) return res.status(429).json({ ok: false, wait: Math.ceil((m.exp - now) / 1000), err: 'Thử sai quá nhiều lần' });
+  if (!secretOk(String(body.login || ''))) {
+    if (m) m.n++; else memFail.set(ip, { n: 1, exp: now + FAIL_WIN });
+    const [r] = await Promise.all([logLogin(req, 'Sai mật khẩu', false, true), new Promise(r => setTimeout(r, 500))]);
+    if (r && r.n >= FAIL_MAX) memFail.set(ip, { n: FAIL_MAX, exp: Date.now() + FAIL_WIN });
+    return res.status(200).json({ ok: false, err: 'Sai mật khẩu' });
+  }
+  const r = await logLogin(req, 'Mật khẩu', true, true);
+  if (r && r.locked) {   // đúng mật khẩu nhưng IP đã sai quá nhiều lần: vẫn từ chối
+    memFail.set(ip, { n: FAIL_MAX, exp: Date.now() + r.wait * 1000 });
+    return res.status(429).json({ ok: false, wait: r.wait, err: 'Thử sai quá nhiều lần' });
+  }
+  memFail.delete(ip);
+  const did = String(body.did || '').slice(0, 40), trusted = await deviceTrusted(did);
+  res.setHeader('Set-Cookie', cookie(trusted ? did : '-'));
+  return res.status(200).json({ ok: true, trusted });
+}
+
+// ===================== 6. SAO LƯU DRIVE =====================
+async function backupDrive() {
+  const j = await sheet({ ops: [], rev: '' }, 30000);
+  if (!j.ok) return { ok: false, err: j.err || 'Không đọc được Google Sheet' };
+  const cj = await kv('cfg.sync', { cfg: { get: true } }, 20000);   // sổ nợ, định kỳ, thẻ, nhắc nhở... (tab CauHinh)
+  const cfg = {}; if (cj.ok) Object.keys(cj.cfg || {}).forEach(k => { cfg[k] = cj.cfg[k].v; });
+  const data = { app: 'so-thu-chi', v: 1, at: new Date().toISOString(), rev: String(j.rev || ''), tx: j.tx || [], acc: j.acc || [], cat: j.cat || [], lim: j.lim || [], trash: j.trash || [], cfg };
+  const r = await sheet({ backup: { json: JSON.stringify(data) } }, 40000);
+  if (!r.ok) return { ok: false, err: r.err || 'Apps Script từ chối sao lưu' };
+  if (!r.saved) return { ok: false, err: 'Apps Script chưa có Backup.gs hoặc chưa Deploy phiên bản mới' };
+  return { ok: true, n: data.tx.length, at: data.at, size: r.size || 0, url: r.url || '' };
+}
+
+module.exports = {
+  // xác thực
+  env, kv, ok, session, secretOk, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins,
+  deviceTrusted, devAdd, devList, devDel, devKeep, FAIL_MAX, FAIL_WIN,
+  // Google Sheet / kiểm tra / đăng nhập / sao lưu
+  sheet, cleanOps, cleanRow, doLogin, backupDrive,
+  // webauthn
+  UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig
+};

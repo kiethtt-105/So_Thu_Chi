@@ -1,7 +1,7 @@
 // api/scan.js — AI (Gemini) đọc ảnh hóa đơn / bill ngân hàng và trả về giao dịch có cấu trúc.
 // Cần biến môi trường trên Vercel: GEMINI_API_KEY (bắt buộc). SCAN_MODEL (tùy chọn, mặc định gemini-2.5-flash).
 // Khóa API chỉ nằm ở server. Chỉ người đã đăng nhập (cookie) mới gọi được.
-const auth = require('./_auth');
+const auth = require('./_lib');
 const env = auth.env;
 const KEY = env('GEMINI_API_KEY'), MODEL = env('SCAN_MODEL') || 'gemini-flash-latest';
 const FALLBACKS = (env('SCAN_MODEL_FALLBACK') || 'gemini-2.5-flash-lite,gemini-flash-lite-latest').split(',').map(x => x.trim()).filter(Boolean);
