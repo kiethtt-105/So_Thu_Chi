@@ -2773,15 +2773,20 @@ ${c.rm.map(r => `<div class="rem"><div class="rem-t"><input type="time" class="t
 <button class="btn w" data-nt="rm-add">＋ Thêm nhắc nhở</button>
 <p class="hint">Nhắc nhở và báo cáo chạy khi ứng dụng đang mở (kể cả ở tab nền hoặc ứng dụng đã cài). Nếu bạn mở lại sau giờ hẹn, ứng dụng sẽ nhắc bù.</p>`;
     const tgSw = (key, ico, t, sub, on) => sw(key, ico, t, sub, on);
-    const pTg = () => `<div class="sec">Gửi thông báo qua Telegram</div>
+    const pTg = () => `<div class="sec">Bot Telegram của bạn</div>
+<div class="menu"><div class="row"><span class="dot">🤖</span><span class="m"><b id="tgbot">Đang kiểm tra…</b><small id="tgcs">Mỗi tài khoản dùng bot riêng, token được mã hóa trên máy chủ</small></span><button type="button" class="chip hide" id="tgclr" data-nt="tg-clear">Xóa kết nối</button></div>
+<div class="row"><span class="m"><b>Token bot</b><small>Lấy từ @BotFather, dạng 123456789:AA… Để trống để giữ token đang dùng</small></span><input class="tx" id="tgtok" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Dán token"></div>
+<div class="row"><span class="m"><b>Chat ID</b><small>Để trống để tự dò: mở bot trong Telegram và bấm Start trước</small></span><input class="tx" id="tgchat" inputmode="numeric" autocomplete="off" placeholder="Tự dò"></div>
+<div class="row"><span class="m"><small id="tgmsg"></small></span><button type="button" class="btn" data-nt="tg-save">Lưu và kết nối</button></div></div>
+<div class="sec">Gửi thông báo qua Telegram</div>
 <div class="menu">${tgSw('tg.on', '✈️', 'Gửi thông báo qua Telegram', 'Nhiều thiết bị cùng mở vẫn chỉ gửi một tin', c.tg.on)}
-<div class="row"><span class="dot">🧪</span><span class="m"><b>Gửi tin thử</b><small id="tgst">Kiểm tra kết nối tới bot Telegram</small></span><button class="chip" data-nt="tg-test">Gửi thử</button></div></div>
+<div class="row"><span class="dot">🧪</span><span class="m"><b>Gửi tin thử</b><small id="tgst">Gửi một tin tới bot đã kết nối ở trên</small></span><button class="chip" data-nt="tg-test">Gửi thử</button></div></div>
 <div class="sec">Loại thông báo gửi qua Telegram</div>
 <div class="menu">${[['tx', '🧾', 'Giao dịch tạo, sửa, xóa', 'Từ thao tác trên thiết bị này'], ['sync', '🔄', 'Giao dịch từ thiết bị khác', 'Dễ trùng tin nếu nhiều máy cùng gửi'], ['limit', '⚠️', 'Hạng mục bội chi', 'Vượt hạn mức ngày hoặc tháng'], ['report', '📒', 'Báo cáo hằng ngày', 'Tổng thu, chi mỗi ngày'], ['remind', '⏰', 'Nhắc nhở và đến hạn', 'Nhắc ghi chép, thẻ tín dụng, khoản nợ'], ['err', '❗', 'Lỗi đồng bộ', 'Thay đổi bị từ chối, đã hủy']].map(([k, i, t, s]) => tgSw('tg:' + k, i, t, s, c.tg.kinds[k] !== false)).join('')}</div>
 <div class="sec">Tùy chọn gửi</div>
 <div class="menu">${tgSw('tg.retry', '🔁', 'Tự thử lại khi gửi lỗi', 'Thử lại tối đa 2 lần nếu mạng chập chờn', c.tg.retry !== false)}
 <div class="row"><span class="m"><b>Tiền tố tiêu đề</b><small>Ví dụ [Sổ nhà]. Để trống để giống web 100%</small></span><input class="tx" data-cfg="tg.pfx" value="${esc(c.tg.pfx || '')}" maxlength="20" placeholder="Không có"></div></div>
-<p class="hint">Telegram nhận đúng từng thông báo hiện trên web, cùng tiêu đề, biểu tượng và nội dung, theo cùng công tắc ở tab Thông báo, và bạn có thể tắt riêng từng loại ở trên. Cài đặt này đồng bộ trên mọi thiết bị, và máy chủ chỉ gửi một tin dù nhiều thiết bị cùng mở. Bấm “Gửi thử” để kiểm tra bot, khóa APP_KEY và chat đã đúng chưa.</p>`;
+<p class="hint">Telegram nhận đúng từng thông báo hiện trên web, cùng tiêu đề, biểu tượng và nội dung, theo cùng công tắc ở tab Thông báo, và bạn có thể tắt riêng từng loại ở trên. Cài đặt này đồng bộ trên mọi thiết bị, và máy chủ chỉ gửi một tin dù nhiều thiết bị cùng mở. Bấm “Gửi thử” để kiểm tra bot và chat đã đúng chưa.</p>`;
     const A = c.adv, FL = [['date', '📅', 'Ngày'], ['acc', '🏦', 'Tài khoản và tài khoản đến'], ['cat', '📂', 'Hạng mục cha, con'], ['note', '📝', 'Ghi chú'], ['at', '🕒', 'Tạo lúc'], ['bal', '💰', 'Số dư cuối'], ['img', '📎', 'Ảnh (link)'], ['month', '🗓️', 'Tháng']];
     const segc = (act, vals, cur, fmt) => `<div class="seg" style="grid-template-columns:repeat(${vals.length},1fr);margin:8px 0 0">${vals.map(v => `<button type="button" data-nt="adv:${act}:${v}" class="${cur === v ? 'on' : ''}">${fmt ? fmt(v) : v}</button>`).join('')}</div>`;
     const quietBlock = () => `<div class="sec">Giờ yên tĩnh</div>
@@ -2804,9 +2809,9 @@ ${sw('tx.dup', '🔁', 'Cảnh báo giao dịch có thể trùng', 'Hỏi lại 
 <div class="menu"><div class="row"><span class="m"><b>Coi như khớp nếu lệch không quá</b><small>Bỏ qua chênh lệch lẻ khi so số dư thực tế với sổ</small></span></div>${segx('tol', [0, 1000, 5000, 10000], T.tol, v => v ? num(v) : 'Đúng từng đồng')}</div>`;
     const pBk = () => `<div class="sec">Sao lưu sổ</div>
 <div class="menu"><div class="row"><span class="dot">⬇️</span><span class="m"><b>Tải sổ (JSON)</b><small>${S.tx.length} giao dịch, ${S.acc.length} tài khoản, ${S.cat.length} hạng mục. Lấy từ dữ liệu đang hiện trên máy này</small></span><button type="button" class="btn" data-bk="dl">Tải</button></div>
-<div class="row"><span class="dot">☁️</span><span class="m"><b>Sao lưu lên Supabase ngay</b><small id="bkst">Lưu bản JSON vào kho sao lưu riêng tư (giữ 14 bản gần nhất). Tự chạy mỗi ngày cùng lúc cron của máy chủ</small></span><button type="button" class="btn" data-bk="drive">Sao lưu</button></div>
+<div class="row"><span class="dot">☁️</span><span class="m"><b>Tải bản mới nhất từ máy chủ (JSON)</b><small id="bkst">Đọc dữ liệu hiện có trên Supabase, gồm cả cài đặt, rồi tải về máy. Máy chủ không giữ bản sao nào nên hãy tự cất file này</small></span><button type="button" class="btn" data-bk="drive">Tải</button></div>
 <div class="row"><span class="dot">♻️</span><span class="m"><b>Khôi phục từ JSON</b><small>Chỉ thêm những mục đang thiếu, không sửa hay xóa gì đang có</small></span><button type="button" class="btn" data-bk="restore">Chọn file</button></div></div>
-<p class="hint">Bản sao trên Drive gồm so-thu-chi.json (mới nhất) và bản theo ngày, giữ 14 ngày gần nhất. Giao dịch đang nằm trong Thùng rác không bị khôi phục lại. Khôi phục nhiều giao dịch một lúc có thể kéo theo nhiều thông báo từ các thiết bị khác.</p>`;
+<p class="hint">Sổ chỉ có bản sao khi bạn tải file về, hãy tải định kỳ và cất ở nơi an toàn. Giao dịch đang nằm trong Thùng rác không bị khôi phục lại. Khôi phục nhiều giao dịch một lúc có thể kéo theo nhiều thông báo từ các thiết bị khác.</p>`;
     const tabs = [['ui', '🎨', 'Giao diện'], ['tx', '✍️', 'Ghi chép'], ['nt', '🔔', 'Thông báo'], ['rm', '⏰', 'Nhắc nhở'], ['tg', '✈️', 'Telegram'], ['sec', '🔒', 'Bảo mật'], ['bk', '💾', 'Sao lưu'], ['adv', '⚙️', 'Nâng cao']];
     const pages = { ui: pUi, tx: pTx, nt: pNt, rm: pRm, tg: pTg, sec: pSec, bk: pBk, adv: pAdv };
     if (!pages[SET_TAB]) SET_TAB = 'ui';
@@ -2818,6 +2823,7 @@ ${sw('tx.dup', '🔁', 'Cảnh báo giao dịch có thể trùng', 'Hỏi lại 
     const on = $('#sh .stn .on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' });
     openSheet();
     if (SET_TAB === 'sec') { secLoad(); secTrustLoad(); secHistLoad(); }
+    if (SET_TAB === 'tg') tgStatus();
 }
 // ===== Sao lưu / khôi phục JSON =====
 const BK_TYPES = ['Chi', 'Thu', 'Chuyển khoản', 'Điều chỉnh'];
@@ -2847,7 +2853,13 @@ async function bkDrive(btn) {
     try {
         const j = await (await fetch(STORE, { method: 'POST', credentials: 'same-origin', signal: ac.signal, body: JSON.stringify({ backupNow: 1 }) })).json();
         if (j.auth) msg = 'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại';
-        else if (j.ok) msg = 'Đã sao lưu ' + j.n + ' giao dịch lúc ' + new Date(j.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + (j.size ? ' (' + Math.ceil(j.size / 1024) + ' KB)' : '');
+        else if (j.ok && j.data) {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([JSON.stringify(j.data, null, 1)], { type: 'application/json' }));
+            a.download = String(j.name || 'so-thu-chi.json').replace(/[^\w.-]+/g, '_'); a.style.display = 'none'; document.body.appendChild(a); a.click();
+            setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 4000);
+            msg = 'Đã tải ' + a.download + ' (' + j.n + ' giao dịch, ' + new Date(j.at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) + ')';
+        }
         else msg = 'Không sao lưu được: ' + (j.err || 'lỗi không rõ');
     } catch (e) { msg = e && e.name === 'AbortError' ? 'Máy chủ phản hồi quá chậm, thử lại sau' : 'Không kết nối được tới máy chủ'; }
     clearTimeout(tm);
@@ -2858,6 +2870,12 @@ async function bkRestore(file) {
     let d;
     try { d = JSON.parse(await file.text()); } catch (e) { return toast('File không phải JSON hợp lệ'); }
     if (!d || d.app !== 'so-thu-chi' || !Array.isArray(d.tx)) return toast('Đây không phải file sao lưu của Sổ Thu Chi');
+    if (d.cfg && typeof d.cfg === 'object') {   // file tải từ máy chủ: mục tiêu, mẫu giao dịch, sổ nợ... nằm trong cfg dưới dạng chuỗi JSON
+        const pj = k => { try { return JSON.parse(d.cfg[k]); } catch (e) { return undefined; } };
+        if (!d.goals && pj('goals')) d.goals = pj('goals');
+        if (!d.tpl && pj('tpl')) d.tpl = pj('tpl');
+        if (!d.x && pj('stcx')) d.x = pj('stcx');
+    }
     const haveTx = new Set(S.tx.map(t => String(t.id))), trash = new Set(S.trash.filter(t => t.k === 'gd').map(t => String(t.id)));
     let bad = 0, had = 0, inTrash = 0;
     const rows = [];
@@ -2940,9 +2958,30 @@ document.addEventListener('click', async (e) => {
         const st = $('#tgst');
         if (st)
             st.textContent = 'Đang gửi…';
-        const r = await tgSend('Sổ Thu Chi', 'Tin nhắn thử: kết nối Telegram hoạt động tốt.', false, true);
+        const r = await tgApi({ act: 'test' });
         if (st)
-            st.textContent = r.ok ? '✅ Đã gửi, hãy kiểm tra Telegram' : '❌ ' + r.err;
+            st.textContent = r.ok ? '✅ Đã gửi, hãy kiểm tra Telegram' : r.none ? '❌ Chưa kết nối bot, hãy nhập token ở trên' : '❌ ' + (r.err || 'Gửi thất bại');
+        return;
+    }
+    if (k === 'tg-save' || k === 'tg-clear') {
+        if (k === 'tg-clear' && !await ask('Xóa kết nối Telegram?', 'Thông báo sẽ không gửi qua Telegram nữa cho tới khi bạn kết nối lại.', { danger: 1, ok: 'Xóa' }))
+            return;
+        const m1 = $('#tgmsg');
+        b.disabled = true;
+        if (m1)
+            m1.textContent = 'Đang xử lý…';
+        const r = await tgApi(k === 'tg-save' ? { act: 'save', token: ($('#tgtok') || {}).value || '', chat: ($('#tgchat') || {}).value || '' } : { act: 'clear' });
+        b.disabled = false;
+        const m2 = $('#tgmsg');
+        if (r.ok) {
+            if ($('#tgtok'))
+                $('#tgtok').value = '';
+            if (m2)
+                m2.textContent = k === 'tg-save' ? '✅ Đã kết nối, hãy kiểm tra tin nhắn trong Telegram' : 'Đã xóa kết nối';
+            tgStatus();
+        }
+        else if (m2)
+            m2.textContent = '❌ ' + (r.err || 'Không thực hiện được');
         return;
     }
     if (k === 'snz') {
@@ -4043,6 +4082,35 @@ document.addEventListener('pointermove', e => {
 }, { passive: true });
 // Khóa chống trùng theo NỘI DUNG giao dịch (mã + số tiền + ngày...): hai khoản khác nhau nhưng cùng chữ vẫn được gửi, còn nhiều máy báo cùng một giao dịch thì chỉ một tin đi.
 const txKey = t => [t.id, Math.round(Number(t.amount) || 0), t.date, t.type, t.acc, t.accTo || '', t.sub || t.cat || ''].join(':');
+async function tgApi(body) {   // gọi /api/telegram (mỗi người một bot riêng): luôn trả về { ok, err?, ... }
+    try {
+        const r = await fetch('/api/telegram', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        let j = {};
+        try { j = await r.json(); } catch (e) { }
+        if (r.status === 401) return { ok: false, err: 'Chưa đăng nhập hoặc phiên đã hết hạn' };
+        if (r.status === 404) return { ok: false, err: 'Chưa có /api/telegram (kiểm tra thư mục api/ và deploy lại)' };
+        return typeof j.ok === 'boolean' ? j : { ok: false, err: 'Lỗi ' + r.status };
+    }
+    catch (e) { return { ok: false, err: 'Không có kết nối mạng' }; }
+}
+async function tgStatus() {   // điền trạng thái bot vào tab Telegram của Cài đặt
+    if (!$('#tgbot'))
+        return;
+    const j = await tgApi({ act: 'status' }), bot = $('#tgbot'), cs = $('#tgcs'), clr = $('#tgclr');
+    if (!bot)
+        return;
+    if (!j.ok) {
+        bot.textContent = 'Chưa kiểm tra được';
+        if (cs)
+            cs.textContent = j.err || '';
+        return;
+    }
+    bot.textContent = j.configured ? 'Đã kết nối' + (j.bot ? ' · ' + j.bot : '') : 'Chưa kết nối';
+    if (cs)
+        cs.textContent = j.configured ? 'Chat ' + j.chat + '. Muốn đổi bot hoặc chat thì nhập lại bên dưới' : 'Tạo bot ở @BotFather, dán token vào ô bên dưới rồi bấm Lưu và kết nối';
+    if (clr)
+        clr.classList.toggle('hide', !j.configured);
+}
 async function tgSend(title, text, silent, nodup, dk) {
     const t = cfg().tg, pfx = String(t.pfx || '').trim(), tries = t.retry === false ? 1 : 3;
     let last = { ok: false, err: 'Không có kết nối mạng' };
