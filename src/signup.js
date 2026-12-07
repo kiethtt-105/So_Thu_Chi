@@ -31,4 +31,38 @@
     } catch (e) { er.textContent = 'Không kết nối được máy chủ'; }
     finally { busy = false; b.disabled = false; b.textContent = t0; }
   };
+
+  // ===== Đăng nhập vào sổ rồi mà chưa có ví nào (vừa đăng ký, hoặc xóa hết) => chặn màn hình cho tới khi tạo ít nhất 1 ví =====
+  let gate = null, madeAt = 0;
+  const OPT = ['Tiền mặt', 'Ngân hàng', 'Thẻ tín dụng', 'Ví điện tử', 'Tiết kiệm'];
+  function walletGate() {
+    if (gate || Date.now() - madeAt < 10000 || typeof S === 'undefined' || !S.synced || S.acc.length || S.busy) return;
+    const app = $('#app'); if (!app || app.classList.contains('hide')) return;
+    gate = document.createElement('div'); gate.id = 'wg'; gate.setAttribute('role', 'dialog'); gate.setAttribute('aria-modal', 'true'); gate.setAttribute('aria-labelledby', 'wgt');
+    gate.innerHTML = '<form class="box" autocomplete="off"><h3 id="wgt">Tạo ví đầu tiên</h3><p>Cần ít nhất một ví / túi để ghi thu chi. Bạn có thể thêm hoặc sửa sau ở mục Tài khoản.</p>' +
+      '<input id="gn" type="text" maxlength="40" value="Tiền mặt" placeholder="Tên ví (vd: Tiền mặt, Vietcombank)" aria-label="Tên ví">' +
+      '<select id="gt" class="wsel" aria-label="Loại ví">' + OPT.map(x => '<option>' + x + '</option>').join('') + '</select>' +
+      '<input id="go" type="text" inputmode="text" placeholder="Số dư hiện có (vd: 500k, 1.5tr; bỏ trống = 0)" aria-label="Số dư ban đầu">' +
+      '<div class="err" id="gerr" role="alert"></div><button class="go" id="gb">Tạo ví</button><button type="button" class="out" id="gx">Đăng xuất</button></form>';
+    document.body.appendChild(gate);
+    const g = id => gate.querySelector(id), er = g('#gerr');
+    setTimeout(() => { try { g('#gn').select(); } catch (e) { } }, 50);
+    g('#gx').onclick = async () => { try { await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ logout: 1 }) }); } catch (e) { } location.reload(); };
+    let busy = false;
+    gate.querySelector('form').onsubmit = async ev => {
+      ev.preventDefault(); if (busy) return;
+      const nm = g('#gn').value.trim().replace(/\s+/g, ' '), raw = g('#go').value.trim(), open = raw ? amtVal(raw) : 0;
+      er.textContent = '';
+      if (!nm) { er.textContent = 'Hãy đặt tên cho ví'; return; }
+      if (open === null) { er.textContent = 'Số dư chưa hợp lệ (vd: 500k, 1.5tr)'; return; }
+      busy = true; const b = g('#gb'); b.disabled = true; b.textContent = 'Đang tạo…';
+      try {
+        const r = await commit([{ op: 'acc.save', acc: { name: nm, type: g('#gt').value, open }, old: null }], { ok: 'Đã tạo ví đầu tiên' });
+        if (r && r.ok) { madeAt = Date.now(); gate.remove(); gate = null; try { render(); } catch (e) { } return; }
+        er.textContent = (r && r.err) || 'Chưa tạo được ví, hãy thử lại';
+      } catch (e) { er.textContent = 'Chưa tạo được ví, hãy thử lại'; }
+      busy = false; b.disabled = false; b.textContent = 'Tạo ví';
+    };
+  }
+  setInterval(walletGate, 800);
 })();

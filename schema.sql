@@ -13,6 +13,13 @@ SET client_min_messages = warning;
 SET row_security = off;
 
 
+CREATE EXTENSION IF NOT EXISTS "pg_cron" WITH SCHEMA "pg_catalog";
+
+
+
+
+
+
 COMMENT ON SCHEMA "public" IS 'standard public schema';
 
 
@@ -45,48 +52,20 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA "extensions";
 
 
 
-CREATE OR REPLACE FUNCTION "public"."bump_rev"("p_user" "uuid") RETURNS bigint
-    LANGUAGE "sql" SECURITY DEFINER
-    SET "search_path" TO 'public'
-    AS $$
-  update public.profiles
-     set rev = greatest(rev + 1, (extract(epoch from clock_timestamp()) * 1000)::bigint)
-   where id = p_user
-  returning rev;
-$$;
-
-
-ALTER FUNCTION "public"."bump_rev"("p_user" "uuid") OWNER TO "postgres";
-
-
 CREATE OR REPLACE FUNCTION "public"."cleanup_security"() RETURNS "void"
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
     AS $$
 begin
   delete from public.webauthn_challenges where expires_at < now();
-  delete from public.tg_dedupe where created_at < now() - interval '1 day';
-  delete from public.login_events where created_at < now() - interval '90 days';
-  delete from public.trash where restored_at is not null and restored_at < now() - interval '30 days';
+  delete from public.tg_dedupe           where created_at < now() - interval '1 day';
+  delete from public.login_events        where created_at < now() - interval '90 days';
+  delete from public.trusted_devices     where last_used  < now() - interval '30 days';
+  delete from public.trash               where restored <> '' and restored < to_char((now() - interval '30 days') at time zone 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD HH24:MI:SS');
 end $$;
 
 
 ALTER FUNCTION "public"."cleanup_security"() OWNER TO "postgres";
-
-
-CREATE OR REPLACE FUNCTION "public"."handle_new_user"() RETURNS "trigger"
-    LANGUAGE "plpgsql" SECURITY DEFINER
-    SET "search_path" TO 'public'
-    AS $$
-begin
-  insert into public.profiles (id, display_name)
-  values (new.id, coalesce(new.raw_user_meta_data->>'display_name', split_part(new.email, '@', 1)))
-  on conflict (id) do nothing;
-  return new;
-end $$;
-
-
-ALTER FUNCTION "public"."handle_new_user"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."rls_auto_enable"() RETURNS "event_trigger"
@@ -186,6 +165,20 @@ end $$;
 
 
 ALTER FUNCTION "public"."stc_acc_save"("p_uid" "uuid", "a" "jsonb", "p_old" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_auth_state"("p_uid" "uuid") RETURNS "jsonb"
+    LANGUAGE "sql" STABLE SECURITY DEFINER
+    SET "search_path" TO 'public', 'auth'
+    AS $$
+  select jsonb_build_object(
+    'v', coalesce((select revoked_at from public.profiles where user_id = p_uid), 0),
+    'd', coalesce((select jsonb_agg(id) from public.trusted_devices where user_id = p_uid), '[]'::jsonb),
+    'u', exists (select 1 from auth.users where id = p_uid and deleted_at is null and (banned_until is null or banned_until < now())));   -- tài khoản còn tồn tại và không bị khóa
+$$;
+
+
+ALTER FUNCTION "public"."stc_auth_state"("p_uid" "uuid") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."stc_cat_del"("p_uid" "uuid", "p_c" "jsonb") RETURNS "void"
@@ -298,6 +291,39 @@ end $$;
 ALTER FUNCTION "public"."stc_lim_set"("p_uid" "uuid", "p_per" "text", "p_cat" "text", "p_v" "jsonb") OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."stc_log_login"("p_uid" "uuid", "p_ip" "text", "p_dev" "text", "p_method" "text", "p_ok" boolean, "p_lim" integer, "p_win_s" integer) RETURNS "jsonb"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare v_nf int; v_prev jsonb := '[]'::jsonb; v_oldest timestamptz; v_wait int;
+begin
+  perform pg_advisory_xact_lock(hashtext('stc:ip:' || coalesce(p_ip, '')));
+  select count(*) into v_nf from public.login_events
+   where ip = p_ip and not ok and not cleared and created_at > now() - make_interval(secs => p_win_s);
+  if p_ok and p_lim > 0 and v_nf >= p_lim then
+    select min(created_at) into v_oldest from (
+      select created_at from public.login_events
+       where ip = p_ip and not ok and not cleared and created_at > now() - make_interval(secs => p_win_s)
+       order by created_at desc limit p_lim) t;
+    v_wait := greatest(1, ceil(extract(epoch from (v_oldest + make_interval(secs => p_win_s) - now())))::int);
+    return jsonb_build_object('locked', true, 'wait', v_wait, 'prev', '[]'::jsonb);
+  end if;
+  if p_ok and p_uid is not null then
+    select coalesce(jsonb_agg(jsonb_build_object('ip', ip, 'd', device)), '[]'::jsonb) into v_prev
+      from (select ip, device from public.login_events where user_id = p_uid and ok order by created_at desc limit 40) t;
+  end if;
+  insert into public.login_events (user_id, ok, method, ip, device) values (p_uid, p_ok, left(coalesce(p_method, ''), 30), left(coalesce(p_ip, ''), 60), left(coalesce(p_dev, ''), 60));
+  -- Đăng nhập đúng chỉ xóa nợ của CHÍNH tài khoản đó. (Nếu xóa nợ cả IP thì kẻ có tài khoản riêng chỉ cần đăng nhập xen kẽ là né được giới hạn đoán mật khẩu.)
+  if p_ok and p_uid is not null then
+    update public.login_events set cleared = true where user_id = p_uid and not ok and not cleared;
+  end if;
+  return jsonb_build_object('prev', v_prev, 'n', v_nf + case when p_ok then 0 else 1 end);
+end $$;
+
+
+ALTER FUNCTION "public"."stc_log_login"("p_uid" "uuid", "p_ip" "text", "p_dev" "text", "p_method" "text", "p_ok" boolean, "p_lim" integer, "p_win_s" integer) OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."stc_newid"() RETURNS "text"
     LANGUAGE "sql"
     AS $$
@@ -316,6 +342,21 @@ $$;
 
 
 ALTER FUNCTION "public"."stc_now"() OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_on_user_created"() RETURNS "trigger"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  begin perform public.stc_seed_defaults(new.id);
+  exception when others then null;
+  end;
+  return new;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_on_user_created"() OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_kind" "text", "p_id" "text") RETURNS "void"
@@ -351,6 +392,92 @@ end $$;
 
 
 ALTER FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_kind" "text", "p_id" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") RETURNS integer
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare n integer;
+begin
+  if exists (select 1 from public.categories where user_id = p_uid) then return 0; end if;
+  insert into public.categories (user_id, t, p, c)
+  select p_uid, v.t, v.p, v.c
+    from (values
+      (1, 'Chi', 'Trả nợ', 'Trả nợ'),
+      (2, 'Thu', 'Lương', 'Lương Mindx'),
+      (3, 'Thu', 'Lương', 'Gia Đình'),
+      (4, 'Chi', 'Nhà cửa', 'Thuê nhà'),
+      (5, 'Chi', 'Ăn uống', 'Drink'),
+      (6, 'Chi', 'Ăn uống', 'Ăn trưa'),
+      (7, 'Chi', 'Ăn uống', 'Ăn tối'),
+      (8, 'Thu', 'Lương', 'Grab'),
+      (9, 'Chi', 'Đi lại', 'Xăng xe'),
+      (10, 'Chi', 'Mua sắm', 'Shopee'),
+      (11, 'Chi', 'Đi lại', 'Gửi xe'),
+      (12, 'Chi', 'Ăn uống', 'Ăn vặt'),
+      (13, 'Chi', 'Mua sắm', 'Đồ điện tử, công nghệ'),
+      (14, 'Thu', 'Thu khác', 'Thu khác'),
+      (15, 'Chi', 'Đi lại', 'Taxi/Grab/xe buýt'),
+      (16, 'Chi', 'Sức khỏe', 'Hair'),
+      (17, 'Chi', 'Mua sắm', 'Tạp Hóa'),
+      (18, 'Chi', 'Sức khỏe', 'Pharmacity'),
+      (19, 'Chi', 'Mua sắm', 'Đi chợ/siêu thị'),
+      (20, 'Chi', 'Mua sắm', 'Vé số'),
+      (21, 'Thu', 'Lương', 'Tip Grab'),
+      (22, 'Chi', 'Ăn uống', 'Ăn sáng'),
+      (23, 'Chi', 'Mua sắm', 'Tiktok'),
+      (24, 'Thu', 'Đầu tư & lãi', 'Tiền Lãi'),
+      (25, 'Chi', 'Ăn uống', 'Ăn khuya'),
+      (26, 'Chi', 'Cân Đối', 'Điều Chỉnh Số Dư'),
+      (27, 'Thu', 'Cân Đối', 'Điều Chỉnh Số Dư'),
+      (28, 'Chi', 'Đi lại', 'Sữa Xe'),
+      (29, 'Chi', 'Giải trí', 'Xem Phim'),
+      (30, 'Chi', 'Giải trí', 'Khác'),
+      (31, 'Chi', 'Giải trí', 'Du lịch'),
+      (32, 'Chi', 'Hiếu hỉ', 'Sinh Nhật'),
+      (33, 'Chi', 'Hiếu hỉ', 'Hiếu Hỉ'),
+      (34, 'Chi', 'Hiếu hỉ', 'PS'),
+      (35, 'Chi', 'Học tập', 'Học phí'),
+      (36, 'Chi', 'Khác', 'Chi khác'),
+      (37, 'Chi', 'Liên lạc', 'Card ĐT'),
+      (38, 'Chi', 'Liên lạc', 'CCIC'),
+      (39, 'Chi', 'Liên lạc', 'iCloud'),
+      (40, 'Chi', 'Mua sắm', 'Shop'),
+      (41, 'Chi', 'Nhà cửa', 'Internet, truyền hình'),
+      (42, 'Chi', 'Nhà cửa', 'Nước'),
+      (43, 'Chi', 'Nhà cửa', 'Gas'),
+      (44, 'Chi', 'Nhà cửa', 'Sửa chữa nhà cửa'),
+      (45, 'Chi', 'Nhà cửa', 'Điện'),
+      (46, 'Chi', 'Nhà cửa', 'Đồ dùng gia đình'),
+      (47, 'Thu', 'Quà tặng', 'Được cho, tặng'),
+      (48, 'Chi', 'Sức khỏe', 'Khám bệnh'),
+      (49, 'Chi', 'Sức khỏe', 'Thể thao'),
+      (50, 'Thu', 'Thưởng', 'Thưởng, hoa hồng'),
+      (51, 'Chi', 'Tiết Kiệm', 'Tiết Kiệm')
+    ) as v(ord, t, p, c)
+   order by v.ord;                                   -- giữ đúng thứ tự (cột seq tự tăng theo thứ tự chèn)
+  get diagnostics n = row_count;
+  update public.profiles set rev = rev + 1 where user_id = p_uid;   -- để máy đang mở tải lại hạng mục mới
+  return n;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) RETURNS "text"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public', 'auth'
+    AS $$
+begin
+  if (select count(*) from auth.users) >= p_max_users then return 'full'; end if;
+  if (select count(*) from public.login_events where method = 'Đăng ký' and user_id is null and ip = p_ip and created_at > now() - interval '1 hour') >= p_per_ip then return 'ip'; end if;
+  return 'ok';
+end $$;
+
+
+ALTER FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."stc_stamp"("p_uid" "uuid") RETURNS "text"
@@ -686,7 +813,8 @@ CREATE TABLE IF NOT EXISTS "public"."login_events" (
     "ip" "text",
     "device" "text",
     "cleared" boolean DEFAULT false NOT NULL,
-    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL
+    "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "hidden" boolean DEFAULT false NOT NULL
 );
 
 
@@ -726,7 +854,9 @@ CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "rev" bigint DEFAULT 1 NOT NULL,
     "sess" "jsonb",
     "created_at" timestamp with time zone DEFAULT "now"() NOT NULL,
-    "is_admin" boolean DEFAULT false NOT NULL
+    "is_admin" boolean DEFAULT false NOT NULL,
+    "revoked_at" bigint DEFAULT 0 NOT NULL,
+    "display_name" "text" DEFAULT ''::"text" NOT NULL
 );
 
 
@@ -943,6 +1073,10 @@ ALTER TABLE ONLY "public"."webauthn_challenges"
 
 
 
+CREATE INDEX "login_events_user_ok" ON "public"."login_events" USING "btree" ("user_id", "ok", "created_at" DESC);
+
+
+
 CREATE INDEX "login_ip_time" ON "public"."login_events" USING "btree" ("ip", "created_at" DESC);
 
 
@@ -1122,6 +1256,9 @@ ALTER TABLE "public"."webauthn_challenges" ENABLE ROW LEVEL SECURITY;
 ALTER PUBLICATION "supabase_realtime" OWNER TO "postgres";
 
 
+
+
+
 GRANT USAGE ON SCHEMA "public" TO "postgres";
 GRANT USAGE ON SCHEMA "public" TO "anon";
 GRANT USAGE ON SCHEMA "public" TO "authenticated";
@@ -1276,8 +1413,24 @@ GRANT USAGE ON SCHEMA "public" TO "service_role";
 
 
 
-REVOKE ALL ON FUNCTION "public"."bump_rev"("p_user" "uuid") FROM PUBLIC;
-GRANT ALL ON FUNCTION "public"."bump_rev"("p_user" "uuid") TO "service_role";
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1286,14 +1439,7 @@ GRANT ALL ON FUNCTION "public"."cleanup_security"() TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "anon";
-GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "authenticated";
-GRANT ALL ON FUNCTION "public"."handle_new_user"() TO "service_role";
-
-
-
-GRANT ALL ON FUNCTION "public"."rls_auto_enable"() TO "anon";
-GRANT ALL ON FUNCTION "public"."rls_auto_enable"() TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."rls_auto_enable"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."rls_auto_enable"() TO "service_role";
 
 
@@ -1308,6 +1454,11 @@ GRANT ALL ON FUNCTION "public"."stc_acc_save"("p_uid" "uuid", "a" "jsonb", "p_ol
 
 
 
+REVOKE ALL ON FUNCTION "public"."stc_auth_state"("p_uid" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_auth_state"("p_uid" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."stc_cat_del"("p_uid" "uuid", "p_c" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_cat_del"("p_uid" "uuid", "p_c" "jsonb") TO "service_role";
 
@@ -1318,8 +1469,7 @@ GRANT ALL ON FUNCTION "public"."stc_cat_save"("p_uid" "uuid", "p_c" "jsonb", "p_
 
 
 
-GRANT ALL ON FUNCTION "public"."stc_int"("j" "jsonb") TO "anon";
-GRANT ALL ON FUNCTION "public"."stc_int"("j" "jsonb") TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."stc_int"("j" "jsonb") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_int"("j" "jsonb") TO "service_role";
 
 
@@ -1329,20 +1479,38 @@ GRANT ALL ON FUNCTION "public"."stc_lim_set"("p_uid" "uuid", "p_per" "text", "p_
 
 
 
-GRANT ALL ON FUNCTION "public"."stc_newid"() TO "anon";
-GRANT ALL ON FUNCTION "public"."stc_newid"() TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."stc_log_login"("p_uid" "uuid", "p_ip" "text", "p_dev" "text", "p_method" "text", "p_ok" boolean, "p_lim" integer, "p_win_s" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_log_login"("p_uid" "uuid", "p_ip" "text", "p_dev" "text", "p_method" "text", "p_ok" boolean, "p_lim" integer, "p_win_s" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_newid"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_newid"() TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."stc_now"() TO "anon";
-GRANT ALL ON FUNCTION "public"."stc_now"() TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."stc_now"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_now"() TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_on_user_created"() FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_on_user_created"() TO "service_role";
 
 
 
 REVOKE ALL ON FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_kind" "text", "p_id" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_kind" "text", "p_id" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) TO "service_role";
 
 
 
@@ -1386,8 +1554,7 @@ GRANT ALL ON FUNCTION "public"."tg_first"("p_key" "text") TO "service_role";
 
 
 
-GRANT ALL ON FUNCTION "public"."touch_updated"() TO "anon";
-GRANT ALL ON FUNCTION "public"."touch_updated"() TO "authenticated";
+REVOKE ALL ON FUNCTION "public"."touch_updated"() FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."touch_updated"() TO "service_role";
 
 
@@ -1407,106 +1574,64 @@ GRANT ALL ON FUNCTION "public"."touch_updated"() TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."accounts" TO "anon";
-GRANT ALL ON TABLE "public"."accounts" TO "authenticated";
+
+
+
+
+
+
 GRANT ALL ON TABLE "public"."accounts" TO "service_role";
 
 
 
-GRANT ALL ON SEQUENCE "public"."accounts_seq_seq" TO "anon";
-GRANT ALL ON SEQUENCE "public"."accounts_seq_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."accounts_seq_seq" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."categories" TO "anon";
-GRANT ALL ON TABLE "public"."categories" TO "authenticated";
 GRANT ALL ON TABLE "public"."categories" TO "service_role";
 
 
 
-GRANT ALL ON SEQUENCE "public"."categories_seq_seq" TO "anon";
-GRANT ALL ON SEQUENCE "public"."categories_seq_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."categories_seq_seq" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."cfg" TO "anon";
-GRANT ALL ON TABLE "public"."cfg" TO "authenticated";
 GRANT ALL ON TABLE "public"."cfg" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."limits" TO "anon";
-GRANT ALL ON TABLE "public"."limits" TO "authenticated";
 GRANT ALL ON TABLE "public"."limits" TO "service_role";
 
 
 
-GRANT ALL ON SEQUENCE "public"."limits_seq_seq" TO "anon";
-GRANT ALL ON SEQUENCE "public"."limits_seq_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."limits_seq_seq" TO "service_role";
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."login_events" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."login_events" TO "authenticated";
 GRANT ALL ON TABLE "public"."login_events" TO "service_role";
 
 
 
-GRANT ALL ON SEQUENCE "public"."login_events_id_seq" TO "anon";
-GRANT ALL ON SEQUENCE "public"."login_events_id_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."login_events_id_seq" TO "service_role";
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."passkeys" TO "anon";
-GRANT REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."passkeys" TO "authenticated";
 GRANT ALL ON TABLE "public"."passkeys" TO "service_role";
 
 
 
-GRANT SELECT("user_id") ON TABLE "public"."passkeys" TO "authenticated";
-
-
-
-GRANT SELECT("cred_id") ON TABLE "public"."passkeys" TO "authenticated";
-
-
-
-GRANT SELECT("name") ON TABLE "public"."passkeys" TO "authenticated";
-
-
-
-GRANT SELECT("created_at") ON TABLE "public"."passkeys" TO "authenticated";
-
-
-
-GRANT SELECT("last_used") ON TABLE "public"."passkeys" TO "authenticated";
-
-
-
-GRANT ALL ON TABLE "public"."profiles" TO "anon";
-GRANT ALL ON TABLE "public"."profiles" TO "authenticated";
 GRANT ALL ON TABLE "public"."profiles" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."props" TO "anon";
-GRANT ALL ON TABLE "public"."props" TO "authenticated";
 GRANT ALL ON TABLE "public"."props" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."settings" TO "anon";
-GRANT ALL ON TABLE "public"."settings" TO "authenticated";
 GRANT ALL ON TABLE "public"."settings" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."tg_dedupe" TO "anon";
-GRANT ALL ON TABLE "public"."tg_dedupe" TO "authenticated";
 GRANT ALL ON TABLE "public"."tg_dedupe" TO "service_role";
 
 
@@ -1515,38 +1640,26 @@ GRANT ALL ON TABLE "public"."tg_settings" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."transactions" TO "anon";
-GRANT ALL ON TABLE "public"."transactions" TO "authenticated";
 GRANT ALL ON TABLE "public"."transactions" TO "service_role";
 
 
 
-GRANT ALL ON SEQUENCE "public"."transactions_seq_seq" TO "anon";
-GRANT ALL ON SEQUENCE "public"."transactions_seq_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."transactions_seq_seq" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."trash" TO "anon";
-GRANT ALL ON TABLE "public"."trash" TO "authenticated";
 GRANT ALL ON TABLE "public"."trash" TO "service_role";
 
 
 
-GRANT ALL ON SEQUENCE "public"."trash_seq_seq" TO "anon";
-GRANT ALL ON SEQUENCE "public"."trash_seq_seq" TO "authenticated";
 GRANT ALL ON SEQUENCE "public"."trash_seq_seq" TO "service_role";
 
 
 
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."trusted_devices" TO "anon";
-GRANT SELECT,REFERENCES,TRIGGER,TRUNCATE,MAINTAIN ON TABLE "public"."trusted_devices" TO "authenticated";
 GRANT ALL ON TABLE "public"."trusted_devices" TO "service_role";
 
 
 
-GRANT ALL ON TABLE "public"."webauthn_challenges" TO "anon";
-GRANT ALL ON TABLE "public"."webauthn_challenges" TO "authenticated";
 GRANT ALL ON TABLE "public"."webauthn_challenges" TO "service_role";
 
 
@@ -1558,8 +1671,6 @@ GRANT ALL ON TABLE "public"."webauthn_challenges" TO "service_role";
 
 
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "postgres";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "anon";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "authenticated";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQUENCES TO "service_role";
 
 
@@ -1568,8 +1679,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON SEQ
 
 
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUNCTIONS TO "postgres";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUNCTIONS TO "anon";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUNCTIONS TO "authenticated";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUNCTIONS TO "service_role";
 
 
@@ -1578,8 +1687,6 @@ ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON FUN
 
 
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "postgres";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "anon";
-ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "authenticated";
 ALTER DEFAULT PRIVILEGES FOR ROLE "postgres" IN SCHEMA "public" GRANT ALL ON TABLES TO "service_role";
 
 
