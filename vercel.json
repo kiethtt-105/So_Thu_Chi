@@ -3,7 +3,7 @@
   "outputDirectory": "public",
   "headers": [
     {
-      "source": "/(|sw.js|app.js|style.css|index.html|config.js|manifest.webmanifest)",
+      "source": "/(|sw.js|app.js|signup.js|style.css|index.html|config.js|manifest.webmanifest)",
       "headers": [
         {
           "key": "Cache-Control",
@@ -12,21 +12,16 @@
       ]
     }
   ],
+  "rewrites": [
+    { "source": "/api/account", "destination": "/api/store?r=account" },
+    { "source": "/api/sessions", "destination": "/api/store?r=sessions" },
+    { "source": "/api/telegram", "destination": "/api/store?r=telegram" },
+    { "source": "/api/img", "destination": "/api/store?r=img" },
+    { "source": "/api/scan", "destination": "/api/store?r=scan" }
+  ],
   "functions": {
     "api/store.js": {
       "maxDuration": 60
-    },
-    "api/telegram.js": {
-      "maxDuration": 20
-    },
-    "api/account.js": {
-      "maxDuration": 15
     }
-  },
-  "crons": [
-    {
-      "path": "/api/store",
-      "schedule": "0 3 * * *"
-    }
-  ]
+  }
 }

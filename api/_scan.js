@@ -1,4 +1,4 @@
-// api/scan.js — AI (Gemini) đọc ảnh hóa đơn / bill ngân hàng và trả về giao dịch có cấu trúc.
+// /api/scan (đi qua api/store.js) — AI (Gemini) đọc ảnh hóa đơn / bill ngân hàng và trả về giao dịch có cấu trúc.
 // Cần biến môi trường trên Vercel: GEMINI_API_KEY (bắt buộc). SCAN_MODEL (tùy chọn, mặc định gemini-2.5-flash).
 // Khóa API chỉ nằm ở server. Chỉ người đã đăng nhập (cookie) mới gọi được.
 const auth = require('./_lib');
@@ -59,12 +59,24 @@ const SYSTEM = [
 const validDate = s => { if (!/^\d{4}-\d{2}-\d{2}$/.test(s || '')) return false; const d = new Date(s + 'T00:00:00Z'); return !isNaN(d) && d.toISOString().slice(0, 10) === s; };   // chặn 2026-02-31
 const clean = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, n || 80);
 
+// Giới hạn mỗi người SCAN_PER_HOUR lần quét / giờ (mặc định 60), đếm trong bộ nhớ instance
+const scanMem = new Map(), SCAN_MAX = Number(env('SCAN_PER_HOUR')) > 0 ? Number(env('SCAN_PER_HOUR')) : 60;
+function scanQuota(uid) {
+  const now = Date.now();
+  for (const [k, v] of scanMem) if (v.exp < now) scanMem.delete(k);
+  const q = scanMem.get(uid) || { n: 0, exp: now + 3600e3 };
+  q.n++; scanMem.set(uid, q);
+  return q.n <= SCAN_MAX;
+}
+
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ ok: false, err: 'Method not allowed' });
   const sfs = req.headers['sec-fetch-site'];
   if (sfs && sfs !== 'same-origin' && sfs !== 'none') return res.status(403).json({ ok: false, err: 'Forbidden' });
-  if (!(await auth.ok(req, res))) return res.status(401).json({ ok: false, auth: true, err: 'Chưa đăng nhập hoặc phiên đã hết hạn' });
+  const S = await auth.session(req, res);
+  if (!S) return res.status(401).json({ ok: false, auth: true, err: 'Chưa đăng nhập hoặc phiên đã hết hạn' });
+  if (!scanQuota(S.uid)) return res.status(429).json({ ok: false, err: 'Quét ảnh quá nhiều lần, hãy thử lại sau ít phút' });   // đăng ký mở cho nhiều người: chặn một người dùng hết hạn mức Gemini
   if (!KEY) return res.status(200).json({ ok: false, err: 'Chưa cấu hình GEMINI_API_KEY trên Vercel' });
 
   let b = {};
