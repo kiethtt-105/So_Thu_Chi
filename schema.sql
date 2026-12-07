@@ -359,6 +359,46 @@ end $$;
 ALTER FUNCTION "public"."stc_on_user_created"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."stc_reset_issue"("p_uid" "uuid", "p_hash" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare r public.password_resets%rowtype;
+begin
+  insert into public.password_resets (user_id) values (p_uid) on conflict do nothing;
+  select * into r from public.password_resets where user_id = p_uid for update;
+  if r.sends > 0 and r.sent_at > now() - interval '60 seconds' then return false; end if;
+  if r.window_start <= now() - interval '1 hour' then r.window_start := now(); r.sends := 0; end if;
+  if r.sends >= 5 then return false; end if;
+  update public.password_resets set code_hash = p_hash, expires_at = now() + interval '15 minutes', attempts = 0,
+    sent_at = now(), window_start = r.window_start, sends = r.sends + 1 where user_id = p_uid;
+  return true;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_reset_issue"("p_uid" "uuid", "p_hash" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_reset_use"("p_uid" "uuid", "p_hash" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare r public.password_resets%rowtype;
+begin
+  select * into r from public.password_resets where user_id = p_uid for update;
+  if not found or r.code_hash = '' or r.expires_at <= now() or r.attempts >= 5 then return false; end if;
+  if r.code_hash <> p_hash then
+    update public.password_resets set attempts = attempts + 1 where user_id = p_uid;
+    return false;
+  end if;
+  update public.password_resets set code_hash = '' where user_id = p_uid;
+  return true;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_reset_use"("p_uid" "uuid", "p_hash" "text") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_kind" "text", "p_id" "text") RETURNS "void"
     LANGUAGE "plpgsql"
     AS $$
@@ -478,6 +518,47 @@ end $$;
 
 
 ALTER FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_signup_issue"("p_email" "text", "p_hash" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare r public.signup_codes%rowtype;
+begin
+  delete from public.signup_codes where sent_at < now() - interval '1 day';
+  insert into public.signup_codes (email) values (p_email) on conflict do nothing;
+  select * into r from public.signup_codes where email = p_email for update;
+  if r.sends > 0 and r.sent_at > now() - interval '60 seconds' then return false; end if;
+  if r.window_start <= now() - interval '1 hour' then r.window_start := now(); r.sends := 0; end if;
+  if r.sends >= 5 then return false; end if;
+  update public.signup_codes set code_hash = p_hash, expires_at = now() + interval '15 minutes', attempts = 0,
+    sent_at = now(), window_start = r.window_start, sends = r.sends + 1 where email = p_email;
+  return true;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_signup_issue"("p_email" "text", "p_hash" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_signup_use"("p_email" "text", "p_hash" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare r public.signup_codes%rowtype;
+begin
+  select * into r from public.signup_codes where email = p_email for update;
+  if not found or r.code_hash = '' or r.expires_at <= now() or r.attempts >= 5 then return false; end if;
+  if r.code_hash <> p_hash then
+    update public.signup_codes set attempts = attempts + 1 where email = p_email;
+    return false;
+  end if;
+  update public.signup_codes set code_hash = '' where email = p_email;
+  return true;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_signup_use"("p_email" "text", "p_hash" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."stc_stamp"("p_uid" "uuid") RETURNS "text"
@@ -849,6 +930,20 @@ CREATE TABLE IF NOT EXISTS "public"."passkeys" (
 ALTER TABLE "public"."passkeys" OWNER TO "postgres";
 
 
+CREATE TABLE IF NOT EXISTS "public"."password_resets" (
+    "user_id" "uuid" NOT NULL,
+    "code_hash" "text" DEFAULT ''::"text" NOT NULL,
+    "expires_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "attempts" integer DEFAULT 0 NOT NULL,
+    "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "window_start" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "sends" integer DEFAULT 0 NOT NULL
+);
+
+
+ALTER TABLE "public"."password_resets" OWNER TO "postgres";
+
+
 CREATE TABLE IF NOT EXISTS "public"."profiles" (
     "user_id" "uuid" NOT NULL,
     "rev" bigint DEFAULT 1 NOT NULL,
@@ -884,6 +979,20 @@ CREATE TABLE IF NOT EXISTS "public"."settings" (
 
 
 ALTER TABLE "public"."settings" OWNER TO "postgres";
+
+
+CREATE TABLE IF NOT EXISTS "public"."signup_codes" (
+    "email" "text" NOT NULL,
+    "code_hash" "text" DEFAULT ''::"text" NOT NULL,
+    "expires_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "attempts" integer DEFAULT 0 NOT NULL,
+    "sent_at" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "window_start" timestamp with time zone DEFAULT "now"() NOT NULL,
+    "sends" integer DEFAULT 0 NOT NULL
+);
+
+
+ALTER TABLE "public"."signup_codes" OWNER TO "postgres";
 
 
 CREATE TABLE IF NOT EXISTS "public"."tg_dedupe" (
@@ -1028,6 +1137,11 @@ ALTER TABLE ONLY "public"."passkeys"
 
 
 
+ALTER TABLE ONLY "public"."password_resets"
+    ADD CONSTRAINT "password_resets_pkey" PRIMARY KEY ("user_id");
+
+
+
 ALTER TABLE ONLY "public"."profiles"
     ADD CONSTRAINT "profiles_pkey" PRIMARY KEY ("user_id");
 
@@ -1040,6 +1154,11 @@ ALTER TABLE ONLY "public"."props"
 
 ALTER TABLE ONLY "public"."settings"
     ADD CONSTRAINT "settings_pkey" PRIMARY KEY ("user_id", "key");
+
+
+
+ALTER TABLE ONLY "public"."signup_codes"
+    ADD CONSTRAINT "signup_codes_pkey" PRIMARY KEY ("email");
 
 
 
@@ -1124,6 +1243,11 @@ ALTER TABLE ONLY "public"."login_events"
 
 ALTER TABLE ONLY "public"."passkeys"
     ADD CONSTRAINT "passkeys_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
+
+
+
+ALTER TABLE ONLY "public"."password_resets"
+    ADD CONSTRAINT "password_resets_user_id_fkey" FOREIGN KEY ("user_id") REFERENCES "auth"."users"("id") ON DELETE CASCADE;
 
 
 
@@ -1224,6 +1348,9 @@ CREATE POLICY "own_read" ON "public"."trusted_devices" FOR SELECT TO "authentica
 ALTER TABLE "public"."passkeys" ENABLE ROW LEVEL SECURITY;
 
 
+ALTER TABLE "public"."password_resets" ENABLE ROW LEVEL SECURITY;
+
+
 ALTER TABLE "public"."profiles" ENABLE ROW LEVEL SECURITY;
 
 
@@ -1231,6 +1358,9 @@ ALTER TABLE "public"."props" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."settings" ENABLE ROW LEVEL SECURITY;
+
+
+ALTER TABLE "public"."signup_codes" ENABLE ROW LEVEL SECURITY;
 
 
 ALTER TABLE "public"."tg_dedupe" ENABLE ROW LEVEL SECURITY;
@@ -1499,6 +1629,16 @@ GRANT ALL ON FUNCTION "public"."stc_on_user_created"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."stc_reset_issue"("p_uid" "uuid", "p_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_reset_issue"("p_uid" "uuid", "p_hash" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_reset_use"("p_uid" "uuid", "p_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_reset_use"("p_uid" "uuid", "p_hash" "text") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_kind" "text", "p_id" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_kind" "text", "p_id" "text") TO "service_role";
 
@@ -1511,6 +1651,16 @@ GRANT ALL ON FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") TO "service_r
 
 REVOKE ALL ON FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_signup_issue"("p_email" "text", "p_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_signup_issue"("p_email" "text", "p_hash" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_signup_use"("p_email" "text", "p_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_signup_use"("p_email" "text", "p_hash" "text") TO "service_role";
 
 
 
@@ -1620,6 +1770,10 @@ GRANT ALL ON TABLE "public"."passkeys" TO "service_role";
 
 
 
+GRANT ALL ON TABLE "public"."password_resets" TO "service_role";
+
+
+
 GRANT ALL ON TABLE "public"."profiles" TO "service_role";
 
 
@@ -1629,6 +1783,10 @@ GRANT ALL ON TABLE "public"."props" TO "service_role";
 
 
 GRANT ALL ON TABLE "public"."settings" TO "service_role";
+
+
+
+GRANT ALL ON TABLE "public"."signup_codes" TO "service_role";
 
 
 

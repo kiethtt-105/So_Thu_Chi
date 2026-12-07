@@ -1,8 +1,8 @@
-let NAME = ''; try { NAME = localStorage.nm || ''; } catch (e) { }   // tên người đang đăng nhập (mỗi người một tên, lấy từ máy chủ, không còn nằm trong config.js)
-const { STORE } = window.CONFIG || {}, POLL_MS = 10000; // hạn phiên do cookie ở server quyết định: 12 giờ (thiết bị không tin cậy) hoặc 24 giờ không hoạt động (thiết bị tin cậy)
-const TRUST = () => { try { return localStorage.trust === '1'; } catch (e) { return false; } };   // máy này đã được đưa vào danh sách thiết bị tin cậy (Cài đặt → Bảo mật)
-const SESS_MS = () => (TRUST() ? 24 : 12) * 3600e3;   // đăng nhập lưu ở localStorage để mở tab mới không bị hỏi lại; chỉ để quyết định hiện màn hình nào, server mới là nơi kiểm hạn
-const alive = () => { let t = 0; try { t = +localStorage.sess || 0; } catch (e) { } return t > 0 && Date.now() - t < SESS_MS(); }, touch = (() => { let last = 0; return () => { if (!TRUST()) return; const n = Date.now(); if (n - last < 30000) return; last = n; try { localStorage.sess = n; } catch (e) { } }; })();   // không tin cậy: hạn cố định từ lúc đăng nhập nên không trượt
+let NAME = ''; try { NAME = localStorage.nm || ''; } catch (e) { }
+const { STORE } = window.CONFIG || {}, POLL_MS = 10000;
+const TRUST = () => { try { return localStorage.trust === '1'; } catch (e) { return false; } };
+const SESS_MS = () => (TRUST() ? 24 : 12) * 3600e3;
+const alive = () => { let t = 0; try { t = +localStorage.sess || 0; } catch (e) { } return t > 0 && Date.now() - t < SESS_MS(); }, touch = (() => { let last = 0; return () => { if (!TRUST()) return; const n = Date.now(); if (n - last < 30000) return; last = n; try { localStorage.sess = n; } catch (e) { } }; })();
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const NF = new Intl.NumberFormat('vi-VN'), num = n => NF.format(n), vnd = n => num(Math.round(n)) + ' ₫';
 const ESC = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -22,7 +22,7 @@ const amtVal = v => {
     v = String(v);
     if (CALC_RE.test(v)) return calcEval(v);
     const s = v.toLowerCase().replace(/[₫đ\s]/g, '');
-    return /[^\d.,\-]/.test(s) && !UNIT_OK.test(s) ? null : pm(v);   // có chữ lạ mà không phải đơn vị k/tr/tỷ: báo sai thay vì âm thầm bỏ chữ ("45kk" từng thành 45)
+    return /[^\d.,\-]/.test(s) && !UNIT_OK.test(s) ? null : pm(v);
 };
 const isShort = v => /[^\d\s.,\-₫đ]/i.test(v) || CALC_RE.test(v);
 function amtHint(el) {
@@ -47,7 +47,6 @@ const fm = el => {
     el.value = (ng ? '-' : '') + (d ? num(+d) : '');
     if (cur) { let p = 0, c = 0; while (p < el.value.length && c < left) { if (/\d/.test(el.value[p])) c++; p++; } try { el.setSelectionRange(p, p); } catch (e) { } }
 };
-// Số tiền dài không được tràn khỏi ô: tự thu nhỏ chữ cho vừa khung
 function fitAmt() {
     const a = document.getElementById('fa');
     if (!a) return;
@@ -56,7 +55,7 @@ function fitAmt() {
     if (!box.clientWidth) return;
     const cs = getComputedStyle(a), bs = getComputedStyle(box), px = v => parseFloat(v) || 0;
     const full = px(cs.fontSize) || 40, txt = a.value || a.placeholder || '0';
-    const avail = box.clientWidth - px(bs.paddingLeft) - px(bs.paddingRight) - (cur ? cur.offsetWidth + 14 : 0) - 8;   // chừa lề hai bên
+    const avail = box.clientWidth - px(bs.paddingLeft) - px(bs.paddingRight) - (cur ? cur.offsetWidth + 14 : 0) - 8;
     const cx = fitAmt.cx || (fitAmt.cx = document.createElement('canvas').getContext('2d'));
     const wid = f => { cx.font = cs.fontWeight + ' ' + f + 'px ' + cs.fontFamily; return cx.measureText(txt).width + px(cs.paddingLeft) + px(cs.paddingRight); };
     let f = full;
@@ -79,7 +78,7 @@ const SN = { GiaoDich: 'Giao dịch', TaiKhoan: 'Tài khoản', DanhMuc: 'Hạng
 const PAL = [1, 2, 3, 4, 5, 6, 7, 8].map(i => 'var(--c' + i + ')'), col = i => PAL[i % PAL.length];
 const EMO = [[/đầu tư|lãi|lời|cổ phiếu|chứng khoán/i, '📈'], [/làm thêm|freelance|việc phụ/i, '💼'], [/cân đối|điều chỉnh/i, '⚖️'], [/^\s*khác\s*$/i, '📦'], [/ăn|uống|cơm|cafe|cà phê|nhà hàng/i, '🍜'], [/xe|xăng|đi lại|grab|taxi/i, '🛵'], [/nhà|thuê|điện|nước|internet/i, '🏠'], [/mua|sắm|quần|áo/i, '🛍️'], [/y tế|thuốc|khám|sức khỏe/i, '💊'], [/học|sách|giáo dục/i, '📚'], [/giải trí|phim|game|du lịch/i, '🎮'], [/lương|thưởng|thu/i, '💰'], [/quà|từ thiện|cho/i, '🎁'], [/tiết kiệm/i, '🐷']];
 const _emo = new Map();
-const EMO_W = EMO.map(e => [new RegExp('(?<![\\p{L}\\p{M}])(?:' + e[0].source + ')(?![\\p{L}\\p{M}])', 'iu'), e[1]]);   // khớp cả từ: "Xăng xe" không còn dính "ăn" (🍜)
+const EMO_W = EMO.map(e => [new RegExp('(?<![\\p{L}\\p{M}])(?:' + e[0].source + ')(?![\\p{L}\\p{M}])', 'iu'), e[1]]);
 const emo = k => { k = String(k || '').normalize('NFC'); let v = _emo.get(k); if (v === undefined) { v = (EMO_W.find(e => e[0].test(k)) || [0, '🧾'])[1]; _emo.set(k, v); } return v; };
 const ATYPE = { 'Tiền mặt': ['💵', '#15803D'], 'Ngân hàng': ['🏦', '#2563EB'], 'Thẻ tín dụng': ['💳', '#7C3AED'], 'Ví điện tử': ['👛', '#DB2777'], 'Tiết kiệm': ['🐷', '#D97706'], [HELD]: ['🤝', '#667085'] }, ATORD = ['Tiền mặt', 'Ngân hàng', 'Ví điện tử', 'Thẻ tín dụng', 'Tiết kiệm', HELD], EM = ['💵', '🏦', '💳', '👛', '🐷', '📱', '💰', '🪙', '🏧', '🛒', '📈', '🎯'];
 const BR = [[/grab/i, 'G', '#00B14F'], [/momo/i, 'M', '#A50064'], [/zalo/i, 'Z', '#0068FF'], [/shopee/i, 'S', '#EE4D2D'], [/vcb|vietcombank/i, 'VCB', '#007A3D'], [/tcb|techcom/i, 'TCB', '#E3000F'], [/\bmb\b|mbbank/i, 'MB', '#1C3FAA'], [/bidv/i, 'BIDV', '#1D6E8C'], [/acb/i, 'ACB', '#0057A8'], [/vpbank/i, 'VP', '#00A651'], [/tpbank/i, 'TP', '#6A1B9A'], [/agribank/i, 'AGR', '#AE1C3F'], [/sacombank/i, 'STB', '#0A5EAB'], [/vietinbank|ctg/i, 'CTG', '#0B4DA2'], [/vnpay/i, 'VN', '#0F4C99'], [/viettel/i, 'VT', '#EE0033']];
@@ -99,12 +98,11 @@ function aIco(a) {
 }
 if (!window.CONFIG)
     $('#lerr').textContent = 'Thiếu file config.js';
-// Nháp theo TỪNG TAB trình duyệt (sessionStorage): F5 không mất, chỉ mất khi đóng tab hoặc khóa sổ.
 const DR = (() => { try { const d = JSON.parse(sessionStorage.stc_draft || 'null'); return d && typeof d === 'object' ? d : {}; } catch (e) { return {}; } })();
 const DR_ACT = (() => { const o = {}; try { Object.keys(DR.act || {}).forEach(k => { const v = DR.act[k]; if (typeof v === 'number' && isFinite(v)) o[k] = Math.round(v); }); } catch (e) { } return o; })();
-let QADD = ({ chi: 'Chi', thu: 'Thu' })[(location.hash.match(/^#add-(chi|thu)$/) || [])[1]] || '';   // phím tắt từ biểu tượng app (manifest shortcuts): mở thẳng form thêm Chi / Thu
+let QADD = ({ chi: 'Chi', thu: 'Thu' })[(location.hash.match(/^#add-(chi|thu)$/) || [])[1]] || '';
 const S = { tx: [], acc: [], cat: [], lim: [], trash: [], issues: [], rev: '', m: ymd(new Date()).slice(0, 7), tab: (QADD ? '' : location.hash.slice(1)) || (typeof DR.tab === 'string' ? DR.tab : '') || (() => { try { return localStorage.tab; } catch (e) { return ''; } })() || 'home', f: 'all', q: '', rg: 'm', so: 'dn', xa: '', xc: '', mn: '', mx: '', d1: '', d2: '', fo: false, act: DR_ACT, ready: false, busy: 0, err: '', pg: 100 };
-if (location.hash) history.replaceState(null, '', location.pathname + location.search);   // ẩn #tab khỏi thanh địa chỉ
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
 let E = null, ED = null;
 try {
     const v = DR.v || {};
@@ -114,8 +112,6 @@ try {
 } catch (e) { }
 if (!TABS.some(t => t[0] === S.tab))
     S.tab = 'home';
-// ===== Bản sao dữ liệu trên máy: mở app là có số liệu ngay, không cần mạng =====
-// IndexedDB là nơi lưu chính (dung lượng lớn, ghi không đơ giao diện); localStorage giữ thêm bản dự phòng để mở nhanh nhất có thể.
 const KV = {
     p: null,
     open() { return this.p || (this.p = new Promise((ok, no) => { try { const r = indexedDB.open('stc-cache', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); } catch (e) { no(e); } }).catch(() => null)); },
@@ -131,7 +127,7 @@ try {
     if (c) useCache(c);
 }
 catch (e) { }
-if (!S.ready) KV.get('cache').then(s => {   // localStorage trống / đầy: lấy từ IndexedDB
+if (!S.ready) KV.get('cache').then(s => {
     try {
         const c = JSON.parse(s || 'null');
         if (c && !S.ready) { useCache(c); if (!$('#app').classList.contains('hide')) render(); }
@@ -156,12 +152,11 @@ try {
     localStorage.removeItem('hb');
 }
 catch (e) { }
-const IMG_RE = /(?:\/api\/img\?f=[0-9a-f-]{36}\/[\w.-]+|https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view\S*)/g;   // ảnh mới ở Supabase Storage (đọc qua /api/img, cần đăng nhập); ảnh cũ vẫn là link Google Drive
+const IMG_RE = /(?:\/api\/img\?f=[0-9a-f-]{36}\/[\w.-]+|https:\/\/drive\.google\.com\/file\/d\/[\w-]+\/view\S*)/g;
 const splitImg = n => { n = String(n || ''); return { text: n.replace(IMG_RE, '').replace(/\s+/g, ' ').trim(), imgs: n.match(IMG_RE) || [] }; };
 const noteTxt = n => splitImg(n).text, hasImg = n => splitImg(n).imgs.length > 0;
 const joinImg = (t, a) => [String(t || '').trim(), ...(a || [])].filter(Boolean).join(' ');
 
-// Lỗi tạm thời từ máy chủ (đang bận, chờ khóa quá lâu...): chưa xử lý gì nên luôn an toàn để gửi lại
 const TRANSIENT_RE = /chờ khóa|giữ khóa|lock|đang bận|busy|time(d)? ?out|quá tải|too many|tạm thời|temporar|unavailable|service invoked/i;
 async function call(ops, rev, ms, fast) {
     if (!STORE)
@@ -185,11 +180,11 @@ async function call(ops, rev, ms, fast) {
     }
     catch (e) {
         const x = Error('Lỗi máy chủ. Kiểm tra lại cấu hình kết nối');
-        x.net = true; x.srv = true;   // máy chủ có trả lời nhưng không phải JSON (413 / 504 / trang lỗi): đếm để không thử lại vô hạn
+        x.net = true; x.srv = true;
         throw x;
     }
-    if (j.auth) {   // cookie đăng nhập hết hạn: về màn hình mật khẩu, thay đổi chưa gửi được giữ lại và gửi tiếp sau khi đăng nhập
-        if (Date.now() - LOGOUT_ALL_AT < 10000) { const w = Error('Đang cập nhật phiên, thử lại sau giây lát'); w.net = true; throw w; }   // yêu cầu đã gửi bằng cookie cũ ngay lúc đăng xuất tất cả: đừng tự khóa máy này
+    if (j.auth) {
+        if (Date.now() - LOGOUT_ALL_AT < 10000) { const w = Error('Đang cập nhật phiên, thử lại sau giây lát'); w.net = true; throw w; }
         lockExpired();
         const x = Error('Phiên đăng nhập đã hết hạn, hãy nhập lại mật khẩu');
         x.net = true;
@@ -207,7 +202,7 @@ async function call(ops, rev, ms, fast) {
             throw Error('Sai phiên làm việc. Vui lòng tải lại trang');
         const x = Error(j.err || 'Lỗi máy chủ');
         if (j.reject)
-            x.reject = true;   // máy chủ từ chối dữ liệu thật sự: thử lại vô ích
+            x.reject = true;
         if (TRANSIENT_RE.test(j.err || ''))
             x.retry = true;
         throw x;
@@ -215,9 +210,6 @@ async function call(ops, rev, ms, fast) {
     return j;
 }
 function stamp() { }
-// ===== Đồng bộ cài đặt giữa các thiết bị (trường "cfg" qua /api/store; hiện chỉ lưu từng máy) =====
-// localStorage chỉ còn là bản sao để dùng offline. Sửa ở đâu cũng được: máy khác nhận trong vài giây.
-// Hai máy sửa cùng lúc: gộp 3 chiều (so với bản gốc đã đồng bộ lần trước), nên không đè mất thay đổi của nhau.
 const CS_KEYS = ['stcfg', 'stcx', 'tpl', 'goals', 'rvpref', 'lastAcc', 'snz', 'theme', 'sbc', 'fx', 'hidtabs', 'aicon'];
 const CS = { crev: '', busy: false, again: false, tm: 0, off: false };
 const csObj = k => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };
@@ -235,7 +227,7 @@ function csSet(k, v) {
     try { localStorage.setItem('cs_d', JSON.stringify([...d])); } catch (e) { }
     clearTimeout(CS.tm); CS.tm = setTimeout(csRun, 700);
 }
-function csMg(l, r, b) {   // gộp 3 chiều: l = bản trên máy, r = bản máy chủ, b = bản gốc lần đồng bộ trước (undefined = chưa có)
+function csMg(l, r, b) {
     const isO = x => x && typeof x === 'object';
     if (Array.isArray(l) && Array.isArray(r)) {
         const id = x => isO(x) && !Array.isArray(x) && x.id != null ? 'i' + x.id : null;
@@ -245,8 +237,8 @@ function csMg(l, r, b) {   // gộp 3 chiều: l = bản trên máy, r = bản m
             new Set([...rm.keys(), ...lm.keys()]).forEach(k => {
                 const L = lm.get(k), R = rm.get(k), B = bm.get(k);
                 if (L && R) out.push(csMg(L, R, B));
-                else if (L) { if (!B || !csEq(L, B)) out.push(L); }      // mới ở máy này, hoặc máy chủ đã xóa nhưng máy này có sửa: giữ
-                else if (R) { if (!B || !csEq(R, B)) out.push(R); }      // mới ở máy chủ, hoặc máy này đã xóa nhưng máy chủ có sửa: giữ
+                else if (L) { if (!B || !csEq(L, B)) out.push(L); }
+                else if (R) { if (!B || !csEq(R, B)) out.push(R); }
             });
             return out;
         }
@@ -265,7 +257,7 @@ function csMg(l, r, b) {   // gộp 3 chiều: l = bản trên máy, r = bản m
     if (b === undefined) return r;
     return csEq(l, b) ? r : l;
 }
-function csMerge(loc, rem, base) {   // chuỗi -> chuỗi
+function csMerge(loc, rem, base) {
     if (loc == null) return rem;
     const l = csJ(loc), r = csJ(rem), b = base == null ? undefined : csJ(base);
     if (!(l && r && typeof l === 'object' && typeof r === 'object')) return base == null ? rem : (loc !== base ? loc : rem);
@@ -288,12 +280,12 @@ function csApply(j, sent) {
         const r = R[k], s = sent[k], loc = localStorage.getItem(k);
         if (saved.has(k)) {
             if (r) { T[k] = r.t; B[k] = r.v; } else { delete T[k]; delete B[k]; }
-            if (loc === (s && s.v != null ? s.v : null)) dirty.delete(k); else CS.again = true;   // lại sửa trong lúc đang gửi
+            if (loc === (s && s.v != null ? s.v : null)) dirty.delete(k); else CS.again = true;
             return;
         }
         if (!r) {
-            if (T[k] && !dirty.has(k)) { try { localStorage.removeItem(k); } catch (e) { } delete T[k]; delete B[k]; changed.push(k); }   // máy khác đã xóa
-            else if (!T[k] && loc != null) { dirty.add(k); CS.again = true; }                                                              // lần đầu: đưa bản trên máy lên
+            if (T[k] && !dirty.has(k)) { try { localStorage.removeItem(k); } catch (e) { } delete T[k]; delete B[k]; changed.push(k); }
+            else if (!T[k] && loc != null) { dirty.add(k); CS.again = true; }
             return;
         }
         if (conf.has(k) || dirty.has(k)) {
@@ -307,7 +299,7 @@ function csApply(j, sent) {
         }
         if (T[k] === r.t) return;
         let nv = r.v;
-        if (loc != null && loc !== r.v && !T[k]) {        // thiết bị này chưa từng đồng bộ khóa này: gộp, giữ bản cũ để phòng mất dữ liệu
+        if (loc != null && loc !== r.v && !T[k]) {
             try { localStorage.setItem('bak_' + k, loc); } catch (e) { }
             nv = csMerge(loc, r.v, null);
         }
@@ -352,7 +344,6 @@ async function csRun() {
 }
 function csSee(c) { if (CS.off || c == null) return; if (String(c) !== CS.crev || csD().length) csRun(); }
 addEventListener('online', () => { if (csD().length) csRun(); });
-// Máy chủ không đẩy báo thay đổi cài đặt: tự hỏi lại mỗi 60 giây khi đang mở app (và 3 giây sau khi mở), để sổ nợ / định kỳ / nhắc nhở sửa ở máy khác hiện sang đây
 setTimeout(() => { if (!document.hidden && !$('#app').classList.contains('hide')) csRun(); }, 3000);
 setInterval(() => { if (!document.hidden && !$('#app').classList.contains('hide')) csRun(); }, 60000);
 function apply(j) {
@@ -383,7 +374,7 @@ function ask(title, msg, o) {
         $('#cfn').textContent = o.cancel || 'Hủy';
         c.classList.toggle('danger', !!o.danger);
         c.classList.add('open');
-        (o.danger ? $('#cfn') : $('#cfo')).focus();   // việc nguy hiểm: mặc định đứng ở nút Hủy, lỡ bấm Enter cũng không mất dữ liệu
+        (o.danger ? $('#cfn') : $('#cfo')).focus();
         const done = v => {
             c.classList.remove('open'); $('#cfo').onclick = $('#cfn').onclick = c.onclick = null; document.removeEventListener('keydown', kd, true);
             try { if (prev && prev.isConnected && prev !== document.body && prev.focus) prev.focus({ preventScroll: true }); } catch (e) { }
@@ -398,7 +389,42 @@ function ask(title, msg, o) {
         c.onclick = e => { if (e.target === c) done(false); };
         document.addEventListener('keydown', kd, true);
     });
-    const p = _askQ.then(run);   // nhiều hộp thoại liên tiếp: lần lượt từng cái, không đè nhau
+    const p = _askQ.then(run);
+    _askQ = p.catch(() => { });
+    return p;
+}
+function askPw(title, o) {
+    o = o || {};
+    const run = () => new Promise(res => {
+        const c = $('#cf'), prev = document.activeElement, bt = c.querySelector('.bt'), inp = document.createElement('input');
+        inp.type = 'password'; inp.id = 'cfp'; inp.autocomplete = 'current-password'; inp.maxLength = 200; inp.placeholder = 'Mật khẩu'; inp.setAttribute('aria-label', 'Mật khẩu');
+        bt.parentNode.insertBefore(inp, bt);
+        $('#cft').textContent = title;
+        $('#cfm').textContent = '';
+        $('#cfi').textContent = o.icon || '🔑';
+        $('#cfo').textContent = o.ok || 'Xác nhận';
+        $('#cfn').textContent = 'Hủy';
+        c.classList.remove('danger');
+        c.classList.add('open');
+        inp.focus();
+        const list = [inp, $('#cfn'), $('#cfo')];
+        const submit = () => { if (!inp.value) { inp.focus(); return; } done(inp.value); };
+        const done = v => {
+            c.classList.remove('open'); $('#cfo').onclick = $('#cfn').onclick = c.onclick = null; document.removeEventListener('keydown', kd, true);
+            inp.value = ''; inp.remove();
+            try { if (prev && prev.isConnected && prev !== document.body && prev.focus) prev.focus({ preventScroll: true }); } catch (e) { }
+            res(v);
+        }, kd = e => {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); }
+            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (document.activeElement === $('#cfn')) done(null); else submit(); }
+            else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); const i = list.indexOf(document.activeElement); list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length].focus(); }
+        };
+        $('#cfo').onclick = submit;
+        $('#cfn').onclick = () => done(null);
+        c.onclick = e => { if (e.target === c) done(null); };
+        document.addEventListener('keydown', kd, true);
+    });
+    const p = _askQ.then(run);
     _askQ = p.catch(() => { });
     return p;
 }
@@ -476,7 +502,6 @@ else {
 } return r; }
 function lock() { try { fetch(STORE, { method: 'POST', credentials: 'same-origin', keepalive: true, body: JSON.stringify({ logout: 1 }) }).catch(() => { }); } catch (e) { } try { sessionStorage.clear(); localStorage.removeItem('sess'); } catch (e) { } $('#app').classList.add('hide'); try { if (typeof wipeLocal === 'function') wipeLocal(); } catch (e) { } $('#login').classList.remove('hide'); ($('#pw').value = '', $('#pw').type = 'password'); closeSheet(); if (typeof pkProbe === 'function') pkProbe();  }
 let LOGOUT_ALL_AT = 0;
-// logoutAll() và phần Bảo mật trong Cài đặt: xem security.js
 let LOGIN_BUSY = false;
 document.addEventListener('click', e => {
     const b = e.target.closest('#pwt'); if (!b) return;
@@ -493,7 +518,7 @@ $('#lf').onsubmit = async ev => {
     if (!STORE) { $('#lerr').textContent = 'Thiếu file config.js'; return; }
     LOGIN_BUSY = true;
     const lb = $('#lb'), lbt = lb.textContent;
-    lb.disabled = true; lb.textContent = 'Đang mở sổ…'; $('#lerr').textContent = '';   // báo đang xử lý: máy chủ khởi động nguội có thể mất vài giây
+    lb.disabled = true; lb.textContent = 'Đang mở sổ…'; $('#lerr').textContent = '';
     let j;
     try {
         const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ login: pw, email: em, did: (() => { try { return localStorage.did || ''; } catch (e) { return ''; } })() }) });
@@ -513,13 +538,12 @@ $('#lf').onsubmit = async ev => {
         $('#pw').select();
     }
 };
-{   // gợi ý Caps Lock + xóa lỗi cũ khi bắt đầu gõ lại
+{
     const pw = $('#pw'), cp = $('#lcaps');
     const caps = e => { if (cp && e.getModifierState) cp.hidden = !e.getModifierState('CapsLock'); };
     if (pw) { pw.addEventListener('keydown', caps); pw.addEventListener('keyup', caps); pw.addEventListener('blur', () => { if (cp) cp.hidden = true; }); pw.addEventListener('input', () => { $('#lerr').textContent = ''; }); }
 }
 const lockExpired = () => { lock(); const le = $('#lerr'); if (le) le.textContent = 'Phiên đăng nhập đã hết hạn, hãy nhập lại mật khẩu'; };
-// ===== Passkey (WebAuthn): đăng nhập nhanh, gọi /api/account =====
 const ACC = STORE ? STORE.replace(/[^/]*$/, 'account') : '';
 const PK_OK = !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
 const b64u = b => { let s = ''; new Uint8Array(b).forEach(x => { s += String.fromCharCode(x); }); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -533,12 +557,12 @@ async function accCall(body) {
         return j;
     } catch (e) { return { ok: false, err: 'Không kết nối được máy chủ' }; }
 }
-const pkFlag = () => { try { return localStorage.pk === '1'; } catch (e) { return false; } };   // "sổ này có passkey": lưu máy để vẽ giao diện ngay, không chờ mạng
+const pkFlag = () => { try { return localStorage.pk === '1'; } catch (e) { return false; } };
 const pkSet = v => { try { v ? localStorage.pk = '1' : localStorage.removeItem('pk'); } catch (e) { } };
-const RC = document.documentElement.classList;   // pkh = hiện nút passkey; pkm = chế độ passkey (ẩn ô mật khẩu)
+const RC = document.documentElement.classList;
 let PK_AC = null, PK_BUSY = false;
 function pkMode(on) { RC.toggle('pkm', !!on && PK_OK); setUser(); }
-function showPw(focus) {   // chuyển sang nhập mật khẩu; hủy hộp passkey đang chờ (nếu có)
+function showPw(focus) {
     pkMode(false);
     try { PK_AC && PK_AC.abort(); } catch (e) { }
     if (focus) { const p = $('#pw'); p && p.focus(); }
@@ -546,14 +570,13 @@ function showPw(focus) {   // chuyển sang nhập mật khẩu; hủy hộp pas
 async function pkProbe(auto) {
     if (!PK_OK) { RC.remove('pkh', 'pkm'); return; }
     const cached = pkFlag();
-    RC.toggle('pkh', cached); pkMode(false);   // luôn ưu tiên mật khẩu; passkey chỉ là nút phụ bên dưới, không tự bật hộp passkey
-    // Nhiều người dùng: không hỏi máy chủ "có passkey không" nữa (câu trả lời sẽ là của người khác). Chỉ dựa vào cờ lưu trên máy, được đặt khi thêm passkey hoặc mở Cài đặt → Bảo mật.
+    RC.toggle('pkh', cached); pkMode(false);
 }
 async function pkLogin() {
     if (PK_BUSY || LOGIN_BUSY) return;
     PK_BUSY = true;
     const er = $('#lerr'); er.textContent = '';
-    const fail = m => { er.textContent = m; showPw(true); };   // lỗi thật: mở ô mật khẩu để vẫn vào được sổ
+    const fail = m => { er.textContent = m; showPw(true); };
     try {
         const o = await accCall({ act: 'authopts' });
         if (!o.ok) { if (/Chưa có passkey/.test(o.err || '')) { pkSet(false); RC.remove('pkh'); } return fail(o.err || 'Không đăng nhập được bằng passkey'); }
@@ -566,12 +589,14 @@ async function pkLogin() {
         else fail(j.err || 'Passkey không hợp lệ');
     } catch (e) {
         const n = e && e.name;
-        if (n === 'NotAllowedError' || n === 'AbortError') return;   // người dùng hủy / chuyển sang mật khẩu: im lặng
+        if (n === 'NotAllowedError' || n === 'AbortError') return;
         fail('Không dùng được passkey trên thiết bị này');
     } finally { PK_BUSY = false; }
 }
 async function pkAdd() {
-    const o = await accCall({ act: 'regopts' });
+    const pw = await askPw('Nhập mật khẩu để thêm passkey');
+    if (pw === null) return;
+    const o = await accCall({ act: 'regopts', pw });
     if (!o.ok) { toast(o.err || 'Không thực hiện được'); return; }
     try {
         const cr = await navigator.credentials.create({ publicKey: { challenge: unb64u(o.challenge), rp: o.rp, user: { id: unb64u(o.user.id), name: o.user.name, displayName: o.user.displayName }, pubKeyCredParams: o.params, authenticatorSelection: o.sel, excludeCredentials: (o.exclude || []).map(id => ({ type: 'public-key', id: unb64u(id) })), attestation: 'none', timeout: 60000 } });
@@ -586,7 +611,7 @@ async function pkAdd() {
     }
     secLoad();
 }
-async function secLoad() {   // chỉ thêm vài hàng cùng kiểu với hàng "Đăng xuất tất cả" trong mục Bảo mật
+async function secLoad() {
     const box = $('#seccard'); if (!box) return;
     if (!PK_OK) { box.innerHTML = ''; return; }
     const j = await accCall({ act: 'info' });
@@ -601,7 +626,9 @@ document.addEventListener('click', async e => {
     if (b.dataset.sec === 'pkadd') return pkAdd();
     if (b.dataset.sec === 'pkdel') {
         if (!await ask('Xóa passkey này?', 'Thiết bị dùng passkey này sẽ không mở sổ bằng passkey được nữa.', { icon: '🔑', ok: 'Xóa' })) return;
-        const j = await accCall({ act: 'pkdel', id: b.dataset.id });
+        const pw = await askPw('Nhập mật khẩu để xóa passkey');
+        if (pw === null) return;
+        const j = await accCall({ act: 'pkdel', id: b.dataset.id, pw });
         toast(j.ok ? 'Đã xóa passkey' : (j.err || 'Không xóa được'));
         return secLoad();
     }
@@ -619,15 +646,11 @@ function setUser() {
     if (g) g.textContent = n ? 'Xin chào ' + n + (pk ? ', mở sổ bằng vân tay / khuôn mặt' : ', nhập mật khẩu để mở sổ') : (pk ? 'Mở sổ bằng vân tay / khuôn mặt' : 'Nhập mật khẩu để mở sổ');
 }
 setUser();
-// ===== Nhiều người dùng trên cùng một trình duyệt =====
-// Bản lưu offline (cache), hàng đợi chưa gửi (outbox) và cài đặt trên máy KHÔNG thuộc về tài khoản nào. Khi người đăng nhập đổi (hoặc chưa biết là ai),
-// phải xóa sạch trước khi vào sổ, nếu không người sau sẽ thấy dữ liệu người trước và thay đổi chưa gửi của người trước bị gửi vào sổ của người sau.
 async function wipeDevice() {
     const clr = (db, store) => new Promise(ok => { try { const r = indexedDB.open(db, 1); r.onupgradeneeded = () => { try { r.result.createObjectStore(store, store === 'j' ? { keyPath: 'id' } : undefined); } catch (e) { } }; r.onerror = () => ok(); r.onsuccess = () => { try { const t = r.result.transaction(store, 'readwrite'); t.objectStore(store).clear(); t.oncomplete = t.onerror = t.onabort = () => { r.result.close(); ok(); }; } catch (e) { ok(); } }; } catch (e) { ok(); } });
     try { localStorage.clear(); sessionStorage.clear(); } catch (e) { }
     await Promise.all([clr('stc-cache', 'kv'), clr('stc-outbox', 'j'), (window.caches ? caches.delete('stc-rt').catch(() => { }) : 0)]);
 }
-// j = kết quả đăng nhập / đăng ký / passkey từ máy chủ ({ uid, name }). setter ghi các cờ phiên (sess, trust...). Đổi người dùng thì xóa máy trước rồi tải lại trang.
 async function afterAuth(j, setter) {
     let changed = false;
     try { changed = !!j.uid && localStorage.uid !== j.uid; } catch (e) { }
@@ -637,7 +660,6 @@ async function afterAuth(j, setter) {
     try { setter && setter(); } catch (e) { }
     if (changed) location.reload(); else boot();
 }
-// Chạy mỗi lần vào sổ: xác nhận người đang đăng nhập (cookie) khớp với bản lưu trên máy, đồng thời cập nhật tên.
 async function ensureUser() {
     try {
         const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ me: 1 }) });
@@ -654,7 +676,7 @@ let ACT_T = Date.now(), PT = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden)
     return; if (!alive()) {
     if (!$('#app').classList.contains('hide'))
-        lock();   // chỉ khóa khi đang ở trong sổ; đang ở màn đăng nhập thì để yên
+        lock();
     return;
 } sync(false); });
 setInterval(() => { if (!alive()) {
@@ -675,7 +697,7 @@ addEventListener('online', () => { fails = 0; sync(false); });
 
 const mOf = t => t.date.slice(0, 7), inM = (t, m) => mOf(t) === m;
 let _own = null;
-const isSkip = a => a.type === HELD || !!a.skip;   // Giữ Hộ hoặc tài khoản bật "Không tính vào thu chi"
+const isSkip = a => a.type === HELD || !!a.skip;
 const heldSet = () => new Set(S.acc.filter(isSkip).map(a => a.name));
 const stx = () => { if (_own && _own.t === S.tx && _own.a === S.acc && _own.n === S.tx.length)
     return _own.l; const h = heldSet(), l = h.size ? S.tx.filter(t => !h.has(t.acc) && !(t.accTo && h.has(t.accTo))) : S.tx; _own = { t: S.tx, a: S.acc, n: S.tx.length, l }; return l; };
@@ -762,7 +784,6 @@ function limBar(x, label) {
     const r = x.v ? x.used / x.v : 0, c = r > 1 ? 'var(--chi)' : r > .8 ? 'var(--dc)' : 'var(--thu)';
     return `<div class="bar" style="--bc:${c}"><div><span>${label}</span><b class="sens">${vnd(x.used)} / ${vnd(x.v)} <small style="color:${c}">${x.used > x.v ? 'vượt ' + vnd(x.used - x.v) : Math.round(r * 100) + '%'}</small></b></div><i><s style="width:${Math.min(100, r * 100)}%"></s></i></div>`;
 }
-// Giao dịch dính Tiền mặt mà số tiền không chia hết cho 1.000 đ: tiền thật không có lẻ như vậy -> gần như chắc chắn gõ sai
 function oddCash() {
     const cash = new Set(S.acc.filter(a => a.type === 'Tiền mặt').map(a => a.name));
     if (!cash.size) return [];
@@ -782,10 +803,8 @@ function issueBanner() {
     return `<div class="warn ${e ? 'err' : ''}">⚠️ ${e ? e + ' dòng dữ liệu bị lỗi (chưa được tính vào số liệu)' : ''}${e && w ? ' · ' : ''}${w ? w + ' dòng cần lưu ý' : ''}. <button data-a="issues">Xem chi tiết</button></div>`;
 }
 
-// ===== Đề xuất cho bạn (Tổng quan): việc nên làm ngay, bấm một lần là làm =====
 const HS = { rec: [] };
 const hsDis = () => { try { const a = JSON.parse(localStorage.hs_dis || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
-// Khoản định kỳ (tiền nhà, internet, gói cước…): ≥3 tháng trước đều có, mỗi tháng 1-2 lần, số tiền và ngày gần như cố định, tháng này chưa thấy
 function recurDetect() {
     const today = new Date(), tm = ymd(today).slice(0, 7), dn = today.getDate(), from = shift(tm, -6), G = new Map(), dis = new Set(hsDis());
     const key = t => t.type + '|' + t.cat + '|' + (t.sub || '') + '|' + nz(noteTxt(t.note)).replace(/[^a-z0-9]+/g, ' ').trim();
@@ -922,23 +941,18 @@ function limPage() {
 <div class="card"><div class="ch">Đã vượt hạn mức trong ${mlabel(S.m).toLowerCase()} ${tot ? `<small class="chi sens">+${vnd(tot)}</small>` : ''}</div>${O.map(x => `<div class="row"><span class="dot">${x.cat ? emo(x.cat) : '∑'}</span><span class="m"><b>${esc(x.name)} · ${x.per === 'Ngày' ? 'ngày' : 'tháng'}</b><small>${x.per === 'Ngày' ? x.over + ' ngày vượt: ' + x.days.slice(0, 8).map(d => +d[0].slice(8)).join(', ') + (x.days.length > 8 ? '…' : '') : 'Vượt hạn mức tháng'}</small></span><b class="chi sens">+${vnd(x.excess)}</b></div>`).join('') || empty('Không có hạn mức nào bị vượt', 'Tháng này đang trong hạn mức.')}</div>
 `;
 }
-const diffs = () => { const tol = +cfg().tx.tol || 0; return S.acc.map(a => { const sys = bal(a), v = S.act[a.name], has = v !== undefined, raw = has ? v - sys : 0; return { a, sys, has, act: v, diff: Math.abs(raw) <= tol ? 0 : raw }; }); };   // lệch ≤ ngưỡng (Cài đặt › Ghi chép) coi như khớp
-// Gợi ý chuyển khoản: tài khoản THIẾU tiền (thực tế < sổ) và tài khoản DƯ tiền (thực tế > sổ) thường là do đã chuyển giữa hai nơi mà chưa ghi.
-// Chỉ ghép khi số thiếu và số dư bằng nhau đúng từng đồng; phần còn lại là "điều chỉnh" đúng bằng số lệch của từng tài khoản.
+const diffs = () => { const tol = +cfg().tx.tol || 0; return S.acc.map(a => { const sys = bal(a), v = S.act[a.name], has = v !== undefined, raw = has ? v - sys : 0; return { a, sys, has, act: v, diff: Math.abs(raw) <= tol ? 0 : raw }; }); };
 function balPlan(L) {
     const neg = L.filter(x => x.diff < 0).map(x => ({ n: x.a.name, d: -x.diff })),
         pos = L.filter(x => x.diff > 0).map(x => ({ n: x.a.name, d: x.diff })), T = [];
     const mv = (f, t, v) => { T.push({ from: f.n, to: t.n, amount: v }); f.d -= v; t.d -= v; };
     neg.forEach(f => { const t = pos.find(p => p.d === f.d && f.d > 0); if (t) mv(f, t, f.d); });
-    // Không ghép một phần: trước đây thiếu 15.000 + dư 328 bị ghép thành "chuyển 328", để lại điều chỉnh lẻ 14.672. Chỉ gợi ý chuyển khoản khi hai số bằng nhau đúng từng đồng.
-    // Một nơi thiếu = tổng hai nơi dư (hoặc ngược lại): chia thành hai khoản chuyển, vẫn đúng từng đồng
     const pairs = (A, B, one, tos) => { A.forEach(a => { if (a.d <= 0) return; for (let i = 0; i < B.length; i++) for (let j = i + 1; j < B.length; j++) { const x = B[i], y = B[j]; if (x.d > 0 && y.d > 0 && x.d + y.d === a.d) { one(a, x, x.d); one(a, y, y.d); return; } } }); };
     pairs(neg, pos, (f, t, v) => mv(f, t, v));
     pairs(pos, neg, (t, f, v) => mv(f, t, v));
     const A = neg.filter(x => x.d > 0).map(x => ({ n: x.n, d: -x.d })).concat(pos.filter(x => x.d > 0).map(x => ({ n: x.n, d: x.d })));
     return { T, A };
 }
-// Đoán nguyên nhân số lẻ: trùng đúng số tiền với một giao dịch gần đây của chính tài khoản đó
 function reconHint(name, d) {
     const amt = Math.abs(d), lim = Date.now() - 60 * 864e5;
     const t = S.tx.filter(x => (x.acc === name || x.accTo === name) && Math.round(+x.amount) === amt && Date.parse(x.date) >= lim && (x.type === 'Chi' || x.type === 'Thu')).sort((a, b) => b.date.localeCompare(a.date))[0];
@@ -959,7 +973,7 @@ function reconUpdate() {
         e.textContent = !x.has ? '' : x.diff === 0 ? 'Khớp' : sg(x.diff).replace(' ₫', '');
         e.className = 'df ' + (!x.has ? '' : x.diff === 0 ? 'thu' : 'chi');
     } });
-    if (has.length && !bad.length) { try { localStorage.recDay = ymd(new Date()); } catch (e) { } }   // hôm nay đã khớp: không nhắc cân đối nữa
+    if (has.length && !bad.length) { try { localStorage.recDay = ymd(new Date()); } catch (e) { } }
     $('#r_t').textContent = has.length ? (!bad.length ? 'Khớp' : tot === 0 ? '0 ₫ (nhưng lệch từng tài khoản)' : sg(tot)) : '–';
     $('#r_n').textContent = has.length ? (bad.length ? bad.length + '/' + has.length + ' tài khoản lệch' : 'Tất cả khớp') : '';
     $('#r_s').textContent = vnd((has.length ? has : D).reduce((s, x) => s + x.sys, 0));
@@ -978,7 +992,7 @@ function reconUpdate() {
 async function doBal(k) {
     if (k === 'form')
         return openForm(null, 'Chuyển khoản');
-    if (k === 'fill') {   // chỉ cần sửa tài khoản nào lệch, khỏi gõ lại những tài khoản đã khớp
+    if (k === 'fill') {
         S.acc.forEach((a, i) => { if (S.act[a.name] === undefined) { const v = bal(a); S.act[a.name] = v; const el = $('.ba[data-i="' + i + '"]'); if (el) el.value = num(v); } });
         reconUpdate();
         return;
@@ -1001,7 +1015,6 @@ async function doBal(k) {
     }
     if (!rows.length)
         return;
-    // Giữ nguyên số dư thực tế đã nhập: ghi xong thì dòng đó tự về "Khớp", các dòng còn lại vẫn để người dùng quyết định
     commit(rows.map(row => ({ op: 'tx.save', row })), { ok: 'Đã ghi ' + rows.length + ' giao dịch cân đối', local: () => { S.tx = S.tx.concat(rows); } });
 }
 function accs() {
@@ -1093,13 +1106,13 @@ function drawView() {
         return `<div class="card"><h3>Không hiển thị được màn hình này</h3><p class="chi">${esc(e.message)}</p><p class="note">Thử tải lại trang bằng Ctrl+F5. Nếu vẫn lỗi, kiểm tra lại bản deploy gần nhất trên Vercel.</p></div>`;
     }
 }
-let QF = true;   // true = lần vào tab Giao dịch tới đây sẽ đặt con trỏ vào ô tìm kiếm
+let QF = true;
 function focusSearch() {
     if (!QF || !S.ready || S.tab !== 'tx') return;
     const q = $('#q');
     if (!q || $('#ov').classList.contains('open')) return;
     QF = false;
-    if (!matchMedia('(hover:hover) and (pointer:fine)').matches) return;   // điện thoại: không bật bàn phím khi chỉ muốn xem danh sách
+    if (!matchMedia('(hover:hover) and (pointer:fine)').matches) return;
     q.focus({ preventScroll: true });
     q.select();
 }
@@ -1114,8 +1127,8 @@ function render() { nav(); $('#v').innerHTML = !S.ready ? (!STORE ? errCard() : 
     let cur = -1;
     let cnt = {};
 
-    try { localStorage.removeItem(KEY); } catch (e) { }   // bỏ dữ liệu đếm tiền cũ đã lưu
-    const load = () => ({});   // mỗi lần mở là một bảng kê mới, không nhớ lần trước
+    try { localStorage.removeItem(KEY); } catch (e) { }
+    const load = () => ({});
         const total = () => DEN.reduce((s, d) => s + d * (+cnt[d] || 0), 0);
     const sheets = () => DEN.reduce((s, d) => s + (+cnt[d] || 0), 0);
 
@@ -1142,7 +1155,6 @@ function render() { nav(); $('#v').innerHTML = !S.ready ? (!STORE ? errCard() : 
         setTimeout(() => { const f = $('#cash .cin'); if (f) f.focus(); }, 80);
     }
 
-    // Khôi phục bảng kê sau F5 (chỉ trong cùng tab, xem draftSave)
     window.__cashOpen = (name, c) => {
         const i = S.acc.findIndex(a => a.name === name);
         if (i < 0) return false;
@@ -1463,7 +1475,6 @@ function catFields(ty, cat, sub) {
 <div class="cbw"><span class="l">Chi tiết</span><div class="cb"><input id="fs" data-cb="s" autocomplete="off" placeholder="Chọn hoặc gõ…" value="${esc(sub)}"><div class="cbl hide"></div></div></div>
 <div class="sg" id="sg" aria-live="polite"></div>`;
 }
-// ===== Gợi ý hạng mục thông minh: học từ lịch sử (ghi chú, số tiền, giờ trong ngày, tài khoản), tự điền khi đủ chắc chắn =====
 const SG = { list: [], tm: 0 };
 const sgTok = s => nz(s).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(w => w.length > 1);
 function sgCompute() {
@@ -1492,7 +1503,6 @@ function sgCompute() {
     return [...M.values()].filter(x => x.s + x.n > 0).sort((a, b) => (b.s + b.n) - (a.s + a.n)).slice(0, 4);
 }
 const sgFreq = arr => { const m = new Map(); arr.forEach(x => m.set(x, (m.get(x) || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
-// Số tiền / ghi chú hay dùng cho hạng mục đã chọn: bấm một lần là điền, khỏi gõ lại
 function sgExtra() {
     const ba = $('#sga'), bn = $('#sgn');
     if (!ba && !bn) return;
@@ -1510,10 +1520,10 @@ function sgUpdate() {
     if (!E || !E.isNew || !$('#fp')) { box.innerHTML = ''; sgExtra(); return; }
     const L = sgCompute(); SG.list = L;
     const top = L[0], sec = L[1];
-    if (!E.catTouched && top && top.n >= 3.5 && (!sec || top.n >= sec.n * 1.6) && (E.cat !== top.cat || E.sub !== top.sub)) {   // ghi chú khớp rõ với lịch sử: tự điền, không cần bấm
+    if (!E.catTouched && top && top.n >= 3.5 && (!sec || top.n >= sec.n * 1.6) && (E.cat !== top.cat || E.sub !== top.sub)) {
         E.cat = top.cat; E.sub = top.sub; E.auto = true;
         $('#fp').value = E.cat; const fs = $('#fs'); if (fs) fs.value = E.sub;
-        if (!E.accTouched) {   // hạng mục này gần như luôn trả từ một tài khoản: tự chọn luôn
+        if (!E.accTouched) {
             const H = S.tx.filter(h => h.type === E.type && h.cat === top.cat && (!top.sub || h.sub === top.sub)), f = sgFreq(H.map(h => h.acc))[0], sel = $('#fc');
             if (f && sel && f[1] >= 3 && f[1] / H.length >= 0.7 && f[0] !== sel.value && S.acc.some(a => a.name === f[0])) {
                 sel.value = f[0]; E.acc = f[0];
@@ -1521,7 +1531,7 @@ function sgUpdate() {
             }
         }
     }
-    const cur = E.cat + '|' + E.sub, hasNote = !!($('#fn') && $('#fn').value.trim()), chips = L.filter(x => hasNote ? (x.n > 0 || x.s >= 3) : x.s + x.n >= 1.5).slice(0, 3);   // đã gõ ghi chú mà không khớp gì: chỉ giữ gợi ý thật sự phổ biến
+    const cur = E.cat + '|' + E.sub, hasNote = !!($('#fn') && $('#fn').value.trim()), chips = L.filter(x => hasNote ? (x.n > 0 || x.s >= 3) : x.s + x.n >= 1.5).slice(0, 3);
     box.innerHTML = chips.length ? `<span class="sgl">${E.auto && !E.catTouched ? '✨ Tự điền theo lịch sử, bấm để đổi:' : 'Gợi ý:'}</span>` + chips.map(x => `<button type="button" class="chip${x.cat + '|' + x.sub === cur ? ' on' : ''}" data-sg="${SG.list.indexOf(x)}">${emo(x.cat)} ${esc(x.sub || x.cat)}</button>`).join('') : '';
     sgExtra();
 }
@@ -1536,7 +1546,7 @@ $('#ov').addEventListener('click', e => {
 $('#ov').addEventListener('input', e => {
     if (!E || !E.isNew) return;
     const t = e.target;
-    if (t.dataset && t.dataset.cb) { E.catTouched = true; E.auto = false; return; }   // người dùng tự gõ hạng mục: không tự điền đè nữa
+    if (t.dataset && t.dataset.cb) { E.catTouched = true; E.auto = false; return; }
     if (t.id === 'fn' || t.id === 'fa') { clearTimeout(SG.tm); SG.tm = setTimeout(() => { if (E && $('#sg')) sgUpdate(); }, t.id === 'fn' ? 250 : 400); }
 });
 $('#ov').addEventListener('change', e => { if (E && E.isNew && e.target.id === 'fc') E.accTouched = true; if (E && E.isNew && (e.target.id === 'fh' || e.target.id === 'fc') && $('#sg')) sgUpdate(); });
@@ -1563,7 +1573,6 @@ function qdSync() {
     $$('.qd3 [data-qd]').forEach(b => { const d = new Date(); d.setDate(d.getDate() + +b.dataset.qd); b.classList.toggle('on', ymd(d) === f.value); });
 }
 function openForm(t, ty) { E = t ? { ...t, note: noteTxt(t.note), imgs: splitImg(t.note).imgs, time: (t.at || '').slice(11, 16), orig: { amount: Math.round(+t.amount || 0), note: noteTxt(t.note), date: t.date, acc: t.acc } } : { id: newId(), date: ymd(new Date()), time: hm(new Date()), type: ty || cfg().tx.type || 'Chi', amount: 0, acc: defAcc(), accTo: '', cat: '', sub: '', note: '', imgs: [], isNew: true }; ED = null; form(); openSheet(); }
-// Ô chọn: màn hình rộng hiện thẻ (chip), màn hình hẹp/dài giữ thanh thả (CSS quyết định, xem .pk trong style.css)
 const pkSel = (id, opts, cur, extra) => `<span class="pk"><select id="${id}">${extra || ''}${opts.map(o => `<option value="${esc(o.v)}" ${o.v === cur ? 'selected' : ''}>${esc(o.t)}</option>`).join('')}</select><span class="chips fw pkc">${opts.map(o => `<button type="button" class="chip${o.v === cur ? ' on' : ''}" data-pk="${id}" data-v="${esc(o.v)}">${esc(o.t)}</button>`).join('')}</span></span>`;
 function form() {
     const ty = E.type, op = (a, v) => a.map(x => `<option ${x === v ? 'selected' : ''}>${esc(x)}</option>`).join(''), noAcc = !S.acc.length;
@@ -1594,7 +1603,6 @@ $('#ov').addEventListener('click', e => {
 function pull() { const g = i => ($(i) || {}).value; E.date = g('#fd') || E.date; if ($('#fh'))
     E.time = g('#fh'); E.acc = g('#fc') || E.acc; E.note = g('#fn') || ''; if ($('#ft'))
     E.accTo = g('#ft'); E.amount = amtVal($('#fa').value) || 0; }
-// Gợi ý hạn mức từ 3 tháng đã trọn vẹn gần nhất: tháng = trung bình + 10%, ngày = trung bình ngày + 50% (chi tiêu theo ngày thường dồn cục), làm tròn lên 10.000
 function limSuggest() {
     const cur = ymd(new Date()).slice(0, 7), ms = [shift(cur, -1), shift(cur, -2), shift(cur, -3)], chi = stx().filter(t => t.type === 'Chi' && ms.includes(t.date.slice(0, 7)));
     const up = v => Math.max(10000, Math.ceil(v / 10000) * 10000), avg = c => { const by = {}; chi.forEach(t => { if (!c || t.cat === c) by[t.date.slice(0, 7)] = (by[t.date.slice(0, 7)] || 0) + t.amount; }); const v = Object.values(by); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : 0; };
@@ -1854,7 +1862,7 @@ $('#ov').addEventListener('click', async (e) => {
             row.at = E.at;
         }
         const wasNew = !S.tx.some(t => t.id === row.id);
-        if (wasNew && cfg().tx.dup && !/^D/.test(String(row.id))) {   // giao dịch từ Sổ nợ (mã bắt đầu bằng D) không hỏi trùng: 3 khoản cho vay cùng số tiền là bình thường
+        if (wasNew && cfg().tx.dup && !/^D/.test(String(row.id))) {
             const dp = S.tx.find(t => t.date === row.date && t.type === row.type && +t.amount === +row.amount && t.acc === row.acc && (t.accTo || '') === (row.accTo || '') && (!t.at || Date.now() - new Date(t.at).getTime() < 30 * 60000));
             if (dp && !await ask('Có thể trùng giao dịch', 'Vừa có giao dịch ' + row.type + ' ' + num(Math.abs(row.amount)) + ' ở ' + row.acc + ' cùng ngày' + (dp.note ? ' (' + noteTxt(dp.note) + ')' : '') + '. Vẫn lưu thêm?', { icon: '🔁', ok: 'Vẫn lưu' }))
                 return;
@@ -2446,7 +2454,7 @@ function toast(t, u, o) {
     const e = $('#toast');
     e.innerHTML = `<span class="ni">${esc(o.ico || '🔔')}</span><span class="nb"><b>${esc(o.title || 'Sổ Thu Chi')}</b><span>${esc(t)}</span></span>`;
     e.classList.toggle('u', !!u);
-    const isErr = o.err != null ? !!o.err : /^(Lỗi|Dừng|Một thay đổi không|Không (lưu|thêm|xóa|thực hiện|kết nối|tạo|dùng|gửi))/.test(String(t));   // thông báo lỗi tự nhận ra để tô màu + đọc to cho trình đọc màn hình
+    const isErr = o.err != null ? !!o.err : /^(Lỗi|Dừng|Một thay đổi không|Không (lưu|thêm|xóa|thực hiện|kết nối|tạo|dùng|gửi))/.test(String(t));
     e.classList.toggle('err', isErr);
     e.setAttribute('role', isErr ? 'alert' : 'status');
     if (u) {
@@ -2469,9 +2477,9 @@ function toast(t, u, o) {
     e.appendChild(x);
     e.classList.add('on');
     clearTimeout(toast.i);
-    const ms = Math.max(u ? 6000 : o.sticky ? 9000 : 3000, Math.min(isErr ? 12000 : 9000, 1800 + String(t).length * 55));   // đủ thời gian đọc theo độ dài
+    const ms = Math.max(u ? 6000 : o.sticky ? 9000 : 3000, Math.min(isErr ? 12000 : 9000, 1800 + String(t).length * 55));
     toast.i = setTimeout(toastHide, ms);
-    e.onmouseenter = () => clearTimeout(toast.i);                                   // rê chuột vào thì giữ lại
+    e.onmouseenter = () => clearTimeout(toast.i);
     e.onmouseleave = () => { clearTimeout(toast.i); toast.i = setTimeout(toastHide, 2500); };
 }
 (() => {
@@ -2664,7 +2672,7 @@ function schedTick() {
             const m = toMin(r.at);
             if (!r.on || m < 0 || (r.days && !r.days.includes(now.getDay())))
                 return;
-            const k = rmKey(r, today), kc = 'rmc:' + r.at + '|' + String(r.text || '').trim() + ':' + today;   // kc: hai nhắc nhở trùng giờ + trùng nội dung chỉ bắn một thông báo
+            const k = rmKey(r, today), kc = 'rmc:' + r.at + '|' + String(r.text || '').trim() + ':' + today;
             if (cur < m || fired(k))
                 return;
             markFired(k);
@@ -2749,7 +2757,7 @@ function openSettings() {
 <div class="menu">${TABS.filter(t => t[0] !== 'home').map(([k, l]) => `<label class="row sw">${ic(k)}<span class="m"><b>${l}</b></span><input type="checkbox" role="switch" data-vis="${k}" ${tabOn(k) ? 'checked' : ''} aria-label="Hiện ${l}"></label>`).join('')}</div>
 <p class="hint">Tắt mục nào thì mục đó ẩn khỏi menu trái và menu Thêm trên điện thoại. Thanh dưới điện thoại luôn giữ đủ 4 ô, mục kế tiếp tự bù vào. Mục đang mở vẫn hiện. Đồng bộ trên mọi thiết bị.</p>
 ${INST ? `<div class="sec">Ứng dụng</div><div class="menu"><button class="row" data-nt="install"><span class="dot">⬇️</span><span class="m"><b>Cài đặt ứng dụng</b><small>Mở như ứng dụng riêng, có biểu tượng trên máy</small></span></button></div>` : ''}`;
-    const pSec = () => secSection();   // security.js
+    const pSec = () => secSection();
     const pNt = () => `<div class="sec">Thông báo trên thiết bị</div>
 <div class="menu"><div class="row"><span class="dot">🔔</span><span class="m"><b>Thông báo của trình duyệt</b><small>${stat}</small></span>${p === 'default' ? '<button class="chip on" data-nt="enable">Bật</button>' : p === 'granted' ? '<button class="chip" data-nt="test">Gửi thử</button>' : ''}</div>
 ${p === 'granted' ? sw('sys', '🖥️', 'Hiện popup hệ thống', 'Tắt thì chỉ còn thông báo trong ứng dụng và Telegram', c.sys) : ''}
@@ -2815,7 +2823,7 @@ ${sw('tx.dup', '🔁', 'Cảnh báo giao dịch có thể trùng', 'Hỏi lại 
     const tabs = [['ui', '🎨', 'Giao diện'], ['tx', '✍️', 'Ghi chép'], ['nt', '🔔', 'Thông báo'], ['rm', '⏰', 'Nhắc nhở'], ['tg', '✈️', 'Telegram'], ['sec', '🔒', 'Bảo mật'], ['bk', '💾', 'Sao lưu'], ['adv', '⚙️', 'Nâng cao']];
     const pages = { ui: pUi, tx: pTx, nt: pNt, rm: pRm, tg: pTg, sec: pSec, bk: pBk, adv: pAdv };
     if (!pages[SET_TAB]) SET_TAB = 'ui';
-    const old = $('#sh .stb'), keepTop = old && old.dataset.t === SET_TAB ? old.scrollTop : 0;   // bấm công tắc không bị nhảy lên đầu trang
+    const old = $('#sh .stb'), keepTop = old && old.dataset.t === SET_TAB ? old.scrollTop : 0;
     $('#sh').innerHTML = `<div class="shh"><h3>Cài đặt</h3><button class="chip" data-nt="open">${ic('bell')}Xem thông báo</button></div>
 <div class="stg"><nav class="stn" aria-label="Nhóm cài đặt">${tabs.map(([k, i, l]) => `<button type="button" data-nt="stab:${k}" class="${SET_TAB === k ? 'on' : ''}" aria-current="${SET_TAB === k}"><span class="si" aria-hidden="true">${i}</span><span>${l}</span></button>`).join('')}</nav>
 <div class="stb" data-t="${SET_TAB}">${pages[SET_TAB]()}</div></div>`;
@@ -2825,10 +2833,9 @@ ${sw('tx.dup', '🔁', 'Cảnh báo giao dịch có thể trùng', 'Hỏi lại 
     if (SET_TAB === 'sec') { secLoad(); secTrustLoad(); secHistLoad(); }
     if (SET_TAB === 'tg') tgStatus();
 }
-// ===== Sao lưu / khôi phục JSON =====
 const BK_TYPES = ['Chi', 'Thu', 'Chuyển khoản', 'Điều chỉnh'];
 const bkSame = (x, y) => (x.cat || '') === (y.cat || '') && x.per === y.per;
-function bkRowOk(r) {   // cùng luật với cleanRow ở máy chủ, để một dòng hỏng không làm cả lô bị từ chối
+function bkRowOk(r) {
     if (!r || typeof r !== 'object') return false;
     const id = String(r.id == null ? '' : r.id), a = Number(r.amount), acc = String(r.acc || '').trim(), to = String(r.accTo || '').trim();
     if (!id || id.length > 64 || id[0] === '@' || !BK_TYPES.includes(r.type) || !/^\d{4}-\d{2}-\d{2}$/.test(String(r.date || ''))) return false;
@@ -2838,7 +2845,7 @@ function bkRowOk(r) {   // cùng luật với cleanRow ở máy chủ, để m�
 function bkDownload() {
     if (!S.tx.length && !S.acc.length) return toast('Chưa có dữ liệu để tải');
     const d = new Date(), p = n => String(n).padStart(2, '0'), name = 'so-thu-chi-' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '.json';
-    const data = { app: 'so-thu-chi', v: 1, at: d.toISOString(), src: 'device', rev: S.rev, tx: S.tx, acc: S.acc, cat: S.cat, lim: S.lim, trash: S.trash, goals: GOALS, tpl: TPL, x: window.__xExport ? window.__xExport() : undefined };   // x = Sổ nợ, giao dịch định kỳ, thẻ tín dụng, bộ lọc (chỉ lưu trên máy này nên phải có trong file sao lưu)
+    const data = { app: 'so-thu-chi', v: 1, at: d.toISOString(), src: 'device', rev: S.rev, tx: S.tx, acc: S.acc, cat: S.cat, lim: S.lim, trash: S.trash, goals: GOALS, tpl: TPL, x: window.__xExport ? window.__xExport() : undefined };
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
     a.download = name; a.style.display = 'none'; document.body.appendChild(a); a.click();
@@ -2870,7 +2877,7 @@ async function bkRestore(file) {
     let d;
     try { d = JSON.parse(await file.text()); } catch (e) { return toast('File không phải JSON hợp lệ'); }
     if (!d || d.app !== 'so-thu-chi' || !Array.isArray(d.tx)) return toast('Đây không phải file sao lưu của Sổ Thu Chi');
-    if (d.cfg && typeof d.cfg === 'object') {   // file tải từ máy chủ: mục tiêu, mẫu giao dịch, sổ nợ... nằm trong cfg dưới dạng chuỗi JSON
+    if (d.cfg && typeof d.cfg === 'object') {
         const pj = k => { try { return JSON.parse(d.cfg[k]); } catch (e) { return undefined; } };
         if (!d.goals && pj('goals')) d.goals = pj('goals');
         if (!d.tpl && pj('tpl')) d.tpl = pj('tpl');
@@ -2889,12 +2896,11 @@ async function bkRestore(file) {
     const accs = (d.acc || []).filter(x => x && x.name && !S.acc.some(y => y.name === x.name));
     const cats = (d.cat || []).filter(x => x && x.t && x.p && x.c && !S.cat.some(y => y.t === x.t && y.p === x.p && y.c === x.c));
     const lims = (d.lim || []).filter(x => x && x.per && x.v > 0 && !S.lim.some(y => bkSame(x, y) && y.v > 0));
-    // mục tiêu / mẫu giao dịch chỉ nằm trên máy: gộp thêm cái còn thiếu
     const gl = (Array.isArray(d.goals) ? d.goals : []).filter(g => g && g.id && g.name && !GOALS.some(y => y.id === g.id));
     const tp = (Array.isArray(d.tpl) ? d.tpl : []).filter(t => t && typeof t === 'object' && !TPL.some(y => JSON.stringify(y) === JSON.stringify(t)));
     if (gl.length) { GOALS.push(...gl); goalsSave(); }
     if (tp.length) { TPL.push(...tp); tplSaveLS(); }
-    const xr = window.__xImport ? window.__xImport(d.x) : null;   // Sổ nợ, định kỳ, thẻ tín dụng, bộ lọc: gộp thêm cái còn thiếu
+    const xr = window.__xImport ? window.__xImport(d.x) : null;
     const xTxt = xr ? [xr.debt && xr.debt + ' khoản nợ', xr.rec && xr.rec + ' giao dịch định kỳ', xr.card && xr.card + ' thẻ', xr.flt && xr.flt + ' bộ lọc'].filter(Boolean).join(', ') : '';
     if (!rows.length && !accs.length && !cats.length && !lims.length) return toast(gl.length || tp.length || xTxt ? 'Đã khôi phục ' + [gl.length && gl.length + ' mục tiêu', tp.length && tp.length + ' mẫu', xTxt].filter(Boolean).join(', ') : 'Sổ đã có đủ những gì trong file này');
     const skip = [had && had + ' giao dịch đã có', inTrash && inTrash + ' đang trong Thùng rác', bad && bad + ' dòng không hợp lệ'].filter(Boolean).join(', ');
@@ -3167,7 +3173,7 @@ async function squeeze(f) {
     catch (e) { if (!isHeic(f)) throw e; im = await loadBmp(await heicToJpg(f)); }
     const w = im.width || im.naturalWidth, h = im.height || im.naturalHeight;
     let k = Math.min(1, IMG_MAX / Math.max(w, h)), q = .82, b;
-    if (Math.max(w, h) < 1000) k = Math.min(3, 1000 / Math.max(w, h));   // ảnh nhỏ/mờ: phóng lên để AI có đủ điểm ảnh đọc chữ
+    if (Math.max(w, h) < 1000) k = Math.min(3, 1000 / Math.max(w, h));
     for (let i = 0; i < 10; i++) {
         const c = document.createElement('canvas');
         c.width = Math.max(1, Math.round(w * k));
@@ -3682,11 +3688,10 @@ document.addEventListener('click', e => {
         if (n.debt || n.rec || n.card || n.flt) { xsave(); render(); }
         return n;
     };
-    window.__debtTotals = () => { let owe = 0, lent = 0; XD.debt.forEach(d => { if (d.dir === 'owe') owe += dbLeft(d); else lent += dbLeft(d); }); return { owe, lent }; };   // cho trang Tài khoản ghi chú khoản nợ chưa tính vào tài sản ròng
-    // Vay / cho vay / trả / thu nợ được ghi bằng giao dịch "Điều chỉnh" (chỉ đổi số dư, không tính thu/chi). Mỗi lần ghi có mã cố định để biết đã vào sổ chưa.
+    window.__debtTotals = () => { let owe = 0, lent = 0; XD.debt.forEach(d => { if (d.dir === 'owe') owe += dbLeft(d); else lent += dbLeft(d); }); return { owe, lent }; };
     const dbHas = id => S.tx.some(t => String(t.id) === String(id));
     function dbPending(d) {
-        if (!S.ready || !S.synced) return [];   // chưa đồng bộ xong thì chưa đủ dữ liệu để kết luận là thiếu giao dịch
+        if (!S.ready || !S.synced) return [];
         const L = [];
         if (d.tx && !dbHas(d.tx)) L.push({ kind: 'new', a: d.amount, id: d.tx });
         (d.pays || []).forEach(p => { if (!dbHas(p.id)) L.push({ kind: 'pay', a: p.a, id: p.id }); });
@@ -3741,7 +3746,6 @@ ${late ? '<p class="note chi">Đã quá hạn</p>' : !left ? '<p class="note thu
             if (await ask('Ghi vào sổ thu chi?', 'Tạo giao dịch Điều chỉnh ' + (o.dir === 'owe' ? '+' : '−') + num(amount) + ' ' + (o.dir === 'owe' ? 'vào ' : 'từ ') + acc + ' để số dư khớp (không tính là thu/chi).', { icon: '🧾', ok: 'Ghi', cancel: 'Để sau' }))
                 dbRec(d, 'new', amount, d.tx);
         } else if (changed && (dbHas(d.tx) || (d.pays || []).some(x => dbHas(x.id)))) {
-            // Đổi số tiền / chiều / tài khoản: giao dịch đã ghi không tự đổi theo
             if (await ask('Giao dịch đã ghi chưa đổi theo', 'Bạn vừa sửa số tiền, chiều hoặc tài khoản của khoản nợ. Các giao dịch Điều chỉnh đã ghi trước đó vẫn giữ nguyên nên số dư có thể lệch. Mở giao dịch ban đầu để sửa?', { icon: '⚠️', ok: 'Mở giao dịch', cancel: 'Để sau' })) {
                 const t = S.tx.find(x => String(x.id) === String(d.tx)); if (t) openForm(t);
             }
@@ -3899,7 +3903,6 @@ ${x.nd ? `<p class="note ${warn ? 'chi' : ''}">${x.dl === 0 ? 'Hôm nay là hạ
             if (fired(k)) return; markFired(k);
             notify(x.a.name + ': còn ' + (x.dl ? x.dl + ' ngày' : 'hôm nay') + ' đến hạn thanh toán (' + dmy(x.nd) + ')\nDư nợ ' + vnd(x.debt), { title: 'Sắp đến hạn thẻ tín dụng', ico: '💳', kind: 'remind', tag: 'card', bg: true, tab: 'card' });
         });
-        // Cân đối cuối ngày: sau 21h mà hôm nay chưa đối chiếu số dư thực tế thì nhắc một lần (tắt cùng nhóm "Nhắc nhở và đến hạn")
         if (new Date().getHours() >= 21 && localStorage.recDay !== ymd(t)) {
             const k = 'recnight:' + ymd(t);
             if (!fired(k)) { markFired(k); notify('Đối chiếu số dư thực tế với sổ để chênh lệch không dồn lại nhiều ngày.', { title: 'Cân đối cuối ngày', ico: '⚖️', kind: 'remind', tag: 'recnight', bg: true, tab: 'rec' }); }
@@ -4008,12 +4011,11 @@ function fxEnter() {
 
 const fxOn = () => !document.documentElement.classList.contains('fxoff');
 let _ac = null, _out = null, _lastTap = 0;
-const VOL = 5;   // hệ số âm lượng chung (1 = mức cũ). Muốn to/nhỏ thêm chỉ cần đổi số này, tối đa khoảng 8
+const VOL = 5;
 function audio() {
     if (!_ac) {
         try {
             _ac = new (window.AudioContext || window.webkitAudioContext)();
-            // master: nén nhẹ để âm to không bị vỡ tiếng khi hai nốt chồng lên nhau
             const cp = _ac.createDynamicsCompressor();
             cp.threshold.value = -14; cp.knee.value = 12; cp.ratio.value = 4; cp.attack.value = 0.002; cp.release.value = 0.12;
             const mg = _ac.createGain(); mg.gain.value = 1;
@@ -4080,9 +4082,8 @@ document.addEventListener('pointermove', e => {
         c.style.setProperty('--my', e.clientY - r.top + 'px');
     });
 }, { passive: true });
-// Khóa chống trùng theo NỘI DUNG giao dịch (mã + số tiền + ngày...): hai khoản khác nhau nhưng cùng chữ vẫn được gửi, còn nhiều máy báo cùng một giao dịch thì chỉ một tin đi.
 const txKey = t => [t.id, Math.round(Number(t.amount) || 0), t.date, t.type, t.acc, t.accTo || '', t.sub || t.cat || ''].join(':');
-async function tgApi(body) {   // gọi /api/telegram (mỗi người một bot riêng): luôn trả về { ok, err?, ... }
+async function tgApi(body) {
     try {
         const r = await fetch('/api/telegram', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         let j = {};
@@ -4093,7 +4094,7 @@ async function tgApi(body) {   // gọi /api/telegram (mỗi người một bot 
     }
     catch (e) { return { ok: false, err: 'Không có kết nối mạng' }; }
 }
-async function tgStatus() {   // điền trạng thái bot vào tab Telegram của Cài đặt
+async function tgStatus() {
     if (!$('#tgbot'))
         return;
     const j = await tgApi({ act: 'status' }), bot = $('#tgbot'), cs = $('#tgcs'), clr = $('#tgclr');
@@ -4164,9 +4165,8 @@ if (typeof notify === 'function') {
 }
 
 const OB = { n: 0, ids: new Set(), jobs: {}, wk: new Set(), base: null, net: false };
-// ===== Đồng bộ 3 chiều: Thiết bị → Supabase =====
 const HUB = { q: 0, ids: new Set(), tot: 0, pullAt: 0, err: '', dead: 0, init: false };
-const TXST = new Map(); // id giao dịch -> 'new' | 'edit' khi đang được gửi từ thiết bị
+const TXST = new Map();
 let PG_X = null, BAR_BUSY = false, BAR_T = 0, KICK_T = 0;
 function txDone(job, parked) {
     if (parked) return;
@@ -4174,7 +4174,6 @@ function txDone(job, parked) {
     Object.values(OB.jobs).forEach(j => j.ops.forEach(x => { if (x.op === 'tx.save' && x.row) still.add(x.row.id); }));
     job.ops.forEach(x => { if (x.op === 'tx.save' && x.row && !still.has(x.row.id)) TXST.delete(x.row.id); });
 }
-// Trạng thái từng giao dịch: dev = đang gửi từ thiết bị (tạo/sửa), hub = đã lên máy chủ nhưng chưa ghi xong vào Supabase
 function rowSy(id) {
     const k = TXST.get(id);
     if (k) return ['dev', k === 'new' ? 'Đang tạo giao dịch…' : 'Đang cập nhật giao dịch…'];
@@ -4207,7 +4206,6 @@ function hubSet(h) {
     paintSync(); barUpdate();
     if (HUB.q) hubKick();
 }
-// Thanh tiến trình dưới đáy (2 bước: Thiết bị → Supabase): a = đang gửi / ghi vào Supabase, c = đang tải lại từ Supabase, ok = xong
 function barUpdate() {
     const e = $('#pg'); if (!e) return;
     clearTimeout(BAR_T);
@@ -4272,14 +4270,14 @@ document.addEventListener('click', async e => {
     if (!e.target.closest('#pgx')) return;
     if (await ask('Hủy các thay đổi chưa lưu?', OB.n + ' việc đang chờ sẽ bị bỏ, dữ liệu trở về như trên sổ.', { ok: 'Hủy thay đổi', cancel: 'Tiếp tục gửi', icon: '↩️', danger: 1 })) obCancel();
 });
-function saveCache(now) {   // ghi gộp: nhiều lần gọi liên tiếp chỉ ghi 1 lần, không làm đứng giao diện khi sổ lớn
+function saveCache(now) {
     clearTimeout(_scT); _scT = 0;
     const go = () => {
         _scT = 0;
-        if (localStorage.wipeLock === '1' && $('#app').classList.contains('hide')) return;   // đang khóa và bật xóa bản lưu: không ghi lại
+        if (localStorage.wipeLock === '1' && $('#app').classList.contains('hide')) return;
         let s; try { s = JSON.stringify({ tx: S.tx, acc: S.acc, cat: S.cat, lim: S.lim, trash: S.trash, issues: S.issues, t: S.cacheT || 0 }); } catch (e) { return; }
         KV.put('cache', s);
-        try { localStorage.cache = s; } catch (e) { try { localStorage.removeItem('cache'); } catch (_) { } }   // localStorage đầy: đã có bản trong IndexedDB
+        try { localStorage.cache = s; } catch (e) { try { localStorage.removeItem('cache'); } catch (_) { } }
     };
     if (now) go(); else _scT = setTimeout(go, 350);
 }
@@ -4287,7 +4285,6 @@ addEventListener('pagehide', () => { if (_scT) saveCache(true); });
 if ('serviceWorker' in navigator) {
     let had = !!navigator.serviceWorker.controller, upd = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had) { had = true; return; } upd = true; });
-    // Có bản mới: chỉ nạp lại khi người dùng quay lại app lúc không còn việc dang dở (không có thay đổi chờ gửi, không mở form, không đang gõ)
     document.addEventListener('visibilitychange', () => {
         if (document.hidden || !upd) return;
         if (OB.n || S.busy || $('#ov').classList.contains('open') || $('#cf').classList.contains('open') || typing() || $('#app').classList.contains('hide')) return;
@@ -4312,11 +4309,8 @@ function overlayParked() {
         else if (x.op === 'tx.del' || x.op === 'tx.purge') S.tx = S.tx.filter(t => t.id !== x.id);
     }));
 }
-// Gửi cho tới khi thành công. Mất mạng / máy chủ bận: thử lại. Máy chủ trả lỗi lạ liên tục (không phải JSON): tối đa 8 lần.
-// Máy chủ TỪ CHỐI thật (e.reject): báo lỗi ngay, hoàn lại dữ liệu, không thử lại, không báo "Đã lưu" giả.
-// Lỗi lạ khác với thao tác an toàn: thử vài lần rồi "cất" lại (không bỏ), tự gửi lại nền.
 async function runJob(job, ops, safe) {
-    let attempt = 0, odd = 0, srv = 0, amb = false;   // amb: đã có lần gửi mà không biết máy chủ nhận chưa (mất phản hồi)
+    let attempt = 0, odd = 0, srv = 0, amb = false;
     for (; ;) {
         if (job.x) throw cancelErr();
         try {
@@ -4337,17 +4331,15 @@ async function runJob(job, ops, safe) {
             }
             if (e.reject) throw e;
             if (!safe) {
-                if (!amb) throw e;                 // chưa từng gửi mơ hồ: đây là lỗi thật, báo cho người dùng
-                // lần gửi trước có thể đã tới nơi: chỉ lỗi kiểu "trùng / đã tồn tại" mới là do chính nó gây ra. Lỗi khác là lỗi thật.
+                if (!amb) throw e;
                 if (!/trùng|đã tồn tại|đã có|duplicate|already/i.test(e.message || '')) throw e;
-                try { return await call([], ''); } catch (_) { return { ok: true, fast: true }; }   // kéo lại sổ để giao diện khớp với server
+                try { return await call([], ''); } catch (_) { return { ok: true, fast: true }; }
             }
             if (++odd >= 6) return { parked: true };
             await waitNet(Math.min(3000 * odd, 20000));
         }
     }
 }
-// Tải ảnh tối đa 2 luồng; lưu URL ngay sau MỖI ảnh xong (job.done) nên lỗi giữa chừng không phải tải lại ảnh đã xong.
 async function upStaged(job) {
     const n = job.files.length;
     if (job.urls.length >= n) return job.urls;
@@ -4379,7 +4371,7 @@ async function upStaged(job) {
     return job.urls;
 }
 function commit(ops, o = {}) {
-    ops.forEach(x => { if (x.op === 'tx.save' && x.row) x.row.amount = Math.round(Number(x.row.amount) || 0); });   // số tiền luôn nguyên
+    ops.forEach(x => { if (x.op === 'tx.save' && x.row) x.row.amount = Math.round(Number(x.row.amount) || 0); });
     const pend = o.pend || 'Đang lưu…', safe = ops.every(x => SAFE_OPS.has(x.op));
     const job = { id: o.jid || 'j' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ops, pend, files: o.files || null, urls: o.urls || [], done: o.done || null, park: o.park || 0, t: Date.now() };
     OB.parked.delete(job.id);
@@ -4408,7 +4400,7 @@ function commit(ops, o = {}) {
                 const j = await runJob(job, ops, safe);
                 if (j.parked) {
                     job.park = (job.park || 0) + 1;
-                    if (job.park >= 5) {   // đã cất và thử lại 5 đợt vẫn không được: dừng, báo thật và hoàn lại dữ liệu theo sổ
+                    if (job.park >= 5) {
                         res = { ok: false, err: 'Không gửi được sau nhiều lần thử' };
                         toast('Một thay đổi không gửi được sau nhiều lần thử và đã bị bỏ. Hãy kiểm tra lại sổ.');
                         try { apply(await call([], '')); } catch (_) { }
@@ -4421,7 +4413,6 @@ function commit(ops, o = {}) {
         catch (e) {
             if (e.cancel) res = { ok: false, err: 'Đã hủy', cancel: true };
             else {
-                // Máy chủ từ chối thật sự (vd trùng tên): hoàn lại dữ liệu và báo ngay trong cửa sổ đang mở
                 res = { ok: false, err: e.message };
                 toast('Không lưu được: ' + e.message);
                 try { apply(await call([], '')); } catch (_) { }
@@ -4606,12 +4597,7 @@ document.addEventListener('paste', e => {
     if (t === 'drop') takeImages([...e.dataTransfer.files].filter(f => /^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name)));
 }));
 
-/* ======================================================================
-   Lớp trải nghiệm (KPI, vuốt dòng, cộng nhanh tiền, trạng thái trống, kéo làm mới)
-   ====================================================================== */
 ;
-/* ux.js — lớp trải nghiệm, nạp SAU app.js. Chỉ dùng các hàm/biến toàn cục có sẵn của app
-   (S, sums, stx, shift, isCurM, txDel, openForm, amtVal, num, toast, sync, fxOn); thiếu cái nào thì tính năng đó tự bỏ qua. */
 (() => {
   'use strict';
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -4620,10 +4606,6 @@ document.addEventListener('paste', e => {
   const fxOK = () => { try { return typeof fxOn === 'function' ? fxOn() : true; } catch (e) { return true; } };
   const hasS = () => typeof S !== 'undefined' && S && S.tx;
 
-  /* ───── Rung phản hồi ─────
-     Android/Chrome dùng navigator.vibrate. iPhone không có API này, nên dùng mẹo công tắc "switch" của Safari 17.4+
-     (nhẹ, không đảm bảo, chỉ chạy được khi đang trong thao tác chạm của người dùng). Gắn vào navigator.vibrate để
-     toàn bộ buzz() có sẵn của app cũng rung được trên iPhone. */
   let _sw = null;
   const iosTick = () => {
     try {
@@ -4643,7 +4625,6 @@ document.addEventListener('paste', e => {
   const PAT = { tick: 6, select: 10, arm: 14, ok: [12, 40, 18], del: [18, 30, 24] };
   const hap = k => { if (!fxOK()) return; try { navigator.vibrate && navigator.vibrate(PAT[k] || 6); } catch (e) { } };
 
-  /* ───── Hiệu ứng nảy ───── */
   const pop = (el, from = .88) => {
     if (!el || !el.animate || calm()) return;
     el.animate([{ transform: 'scale(' + from + ')' }, { transform: 'scale(1.07)', offset: .55 }, { transform: 'scale(1)' }], { duration: 340, easing: 'ease-out' });
@@ -4653,7 +4634,6 @@ document.addEventListener('paste', e => {
     el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.035)', offset: .4 }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' });
   };
 
-  /* ───── 1. KPI: so với kỳ trước + sparkline ───── */
   const KP = { 'Thu': 'thu', 'Chi': 'chi', 'Còn lại': 'net' };
   function dlt(x, y, isChi) {
     if (x === y) return x ? '<span class="dl mut">±0%</span>' : '';
@@ -4706,7 +4686,6 @@ document.addEventListener('paste', e => {
     });
   }
 
-  /* ───── 2. Vuốt dòng giao dịch ───── */
   const IC = {
     ed: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>',
     del: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>'
@@ -4786,7 +4765,7 @@ document.addEventListener('paste', e => {
       if (!sw.row.isConnected) { sw = null; return; }
       const dx = e.clientX - sw.x0, dy = e.clientY - sw.y0;
       if (!sw.lock) {
-        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }   // cuộn dọc, nhường cho trình duyệt
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { sw = null; return; }
         if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.3) {
           sw.lock = 1;
           try { sw.row.setPointerCapture(sw.pid); } catch (x) { }
@@ -4840,7 +4819,6 @@ document.addEventListener('paste', e => {
     if (r.parentElement.classList.contains('o')) { e.preventDefault(); e.stopPropagation(); closeW(r.parentElement); }
   }, true);
 
-  /* ───── 3. Cộng nhanh số tiền ───── */
   const AMTS = [[1e4, '+10k'], [2e4, '+20k'], [5e4, '+50k'], [1e5, '+100k'], [2e5, '+200k'], [5e5, '+500k']];
   function quick() {
     const a = $('#sh #fa'), qk = a && $('#sh .qk');
@@ -4876,7 +4854,6 @@ document.addEventListener('paste', e => {
   });
   document.addEventListener('change', e => { if (e.target.closest && e.target.closest('#ov select')) hap('select'); });
 
-  /* ───── 4. Trạng thái trống ───── */
   const SV = '<svg viewBox="0 0 80 80" fill="none" stroke-linecap="round" stroke-linejoin="round"><circle cx="40" cy="40" r="35" fill="currentColor" opacity=".10"/>';
   const ILL = {
     receipt: SV + '<path d="M26 17h28a3 3 0 0 1 3 3v43l-5-3.5-5 3.5-5-3.5-5 3.5-5-3.5-5 3.5V20a3 3 0 0 1 3-3z" fill="var(--card)" stroke="currentColor" stroke-width="2.4"/><path d="M32 29h16M32 37h16M32 45h9" stroke="currentColor" stroke-width="2.4"/><circle cx="58" cy="21" r="8" fill="var(--thu)"/><path d="M58 17.5v7M54.5 21h7" stroke="#fff" stroke-width="2.2"/></svg>',
@@ -4899,7 +4876,6 @@ document.addEventListener('paste', e => {
     });
   }
 
-  /* ───── 5. Kéo xuống để làm mới ───── */
   function ptr() {
     if (!coarse) return;
     const el = document.createElement('div');
@@ -4941,7 +4917,6 @@ document.addEventListener('paste', e => {
     addEventListener('touchcancel', () => { if (st === 2) { st = 0; reset(); } }, { passive: true });
   }
 
-  /* ───── Gắn vào vòng vẽ của app ───── */
   function decorate() {
     try { kpis(); } catch (e) { console.warn('ux.kpis', e); }
     try { rows(); } catch (e) { console.warn('ux.rows', e); }
@@ -4956,12 +4931,10 @@ document.addEventListener('paste', e => {
   window.UX = { dlt, spark, hap };
 })();
 
-// ───────────── Nháp theo tab: giao dịch đang nhập, số dư thực tế ở Cân đối, tab/bộ lọc đang xem ─────────────
-// Lưu vào sessionStorage: F5 vẫn còn, đóng tab là mất (đúng ý muốn). Khóa sổ sẽ xóa luôn (lock() gọi sessionStorage.clear()).
 function draftSave() {
     try {
         const app = $('#app');
-        if (!app || app.classList.contains('hide')) return;   // đang ở màn đăng nhập: không ghi lại
+        if (!app || app.classList.contains('hide')) return;
         const d = { tab: S.tab, act: S.act, v: { m: S.m, f: S.f, q: S.q, rg: S.rg, so: S.so, xa: S.xa, xc: S.xc, mn: S.mn, mx: S.mx, d1: S.d1, d2: S.d2, fo: S.fo } };
         const ov = $('#ov'), g = i => { const el = $(i); return el ? el.value : undefined; };
         if (ov && ov.classList.contains('open') && E && $('#fa')) {
@@ -4971,7 +4944,7 @@ function draftSave() {
                 imgs: (E.imgs || []).filter(x => typeof x === 'string'), at: E.at || '', isNew: !!E.isNew
             };
             const fa = g('#fa') || '';
-            if (!(e.isNew && !fa && !e.note && !e.cat && !e.imgs.length)) d.f = { fa, E: e };   // form mới tinh chưa nhập gì thì không cần giữ
+            if (!(e.isNew && !fa && !e.note && !e.cat && !e.imgs.length)) d.f = { fa, E: e };
         }
         const cs = $('#cash');
         if (ov && ov.classList.contains('open') && cs && cs.dataset.cn) {
@@ -4991,7 +4964,7 @@ function draftSave() {
     function restore() {
         if (done || !S.ready) return;
         const app = $('#app');
-        if (!app || app.classList.contains('hide')) return;   // chưa đăng nhập: đợi
+        if (!app || app.classList.contains('hide')) return;
         done = true;
         const f = DR.f, c = DR.c, hasAct = S.tab === 'rec' && Object.keys(S.act).length > 0;
         setTimeout(() => {
@@ -5016,7 +4989,6 @@ function draftSave() {
 })();
 
 
-/* ===== Ô chọn / gợi ý / nhập chữ dùng chung giao diện của app (thay thanh thả và hộp thoại gốc của trình duyệt) ===== */
 function promptText(title, ph, def) {
     return new Promise(res => {
         const w = document.createElement('div'); w.className = 'cfx';
@@ -5029,7 +5001,7 @@ function promptText(title, ph, def) {
     });
 }
 (() => {
-    const FINE = matchMedia('(pointer:fine)');   // điện thoại / máy tính bảng giữ bộ chọn của hệ điều hành (rất tiện), máy tính dùng ô chọn riêng
+    const FINE = matchMedia('(pointer:fine)');
     const fold = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
     let menu = null, cur = null;
     function closeMenu(focus) {
@@ -5096,10 +5068,8 @@ function promptText(title, ph, def) {
     window.addEventListener('resize', later); later();
 })();
 
-// ===== Bộ chọn ngày / giờ / tháng riêng: thay hộp chọn gốc của trình duyệt (cùng kiểu với ô chọn .ddb) =====
-// Ô <input type=date|time|month> gốc vẫn nằm trong trang (ẩn) và vẫn giữ giá trị chuẩn ISO, nên mã cũ đọc .value như cũ.
 (() => {
-    const PICK_ALL = true;   // true: mọi thiết bị dùng bộ chọn riêng. false: điện thoại / máy tính bảng dùng lại bộ chọn của hệ điều hành
+    const PICK_ALL = true;
     const FINE = matchMedia('(pointer:fine)');
     const P2 = n => String(n).padStart(2, '0');
     const PH = { date: 'Chọn ngày', time: 'Chọn giờ', month: 'Chọn tháng' };
@@ -5117,7 +5087,6 @@ function promptText(title, ph, def) {
         inp.dispatchEvent(new Event('input', { bubbles: true }));
         inp.dispatchEvent(new Event('change', { bubbles: true }));
     };
-    // ---- Nhập tay: hiểu nhiều kiểu gõ, trả '' (xóa), null (không hợp lệ) hoặc chuỗi chuẩn ISO ----
     const parseTime = s => {
         s = String(s || '').trim().toLowerCase().replace(/\s+/g, '');
         if (!s) return '';
@@ -5166,7 +5135,6 @@ function promptText(title, ph, def) {
     };
     const PF = { date: 'dd/mm/yyyy', time: 'hh:mm', month: 'mm/yyyy' }, ML = { date: 10, time: 5, month: 7 };
     const BADMSG = { date: 'Ngày không hợp lệ. Ví dụ: 18/11/2026, 18112026 hoặc 1811', time: 'Giờ không hợp lệ. Ví dụ: 08:30, 0830 hoặc 8h30', month: 'Tháng không hợp lệ. Ví dụ: 11/2026 hoặc 112026' };
-    // Tự chèn dấu khi đang gõ: 1811 -> 18/11/, 5 -> 05/, 0830 -> 08:30, 8h30 -> 08:30. Chỉ chạy khi gõ ở cuối ô và không phải đang xóa.
     const MSEG = { date: [2, 2, 4], month: [2, 4], time: [2, 2] }, MLIM = { date: [3, 1, 9], month: [1, 9], time: [2, 5] };
     function maskIn(t, s) {
         const seg = MSEG[t], lim = MLIM[t], sep = t === 'time' ? ':' : '/';
@@ -5174,9 +5142,9 @@ function promptText(title, ph, def) {
         for (const ch of String(s)) {
             if (i >= seg.length) break;
             if (/\d/.test(ch)) {
-                if (n === 0 && seg[i] === 2 && +ch > lim[i]) { out += '0' + ch; n = 2; } else { out += ch; n++; }   // số đầu quá lớn không thể là 2 chữ số: tự thêm số 0
+                if (n === 0 && seg[i] === 2 && +ch > lim[i]) { out += '0' + ch; n = 2; } else { out += ch; n++; }
                 if (n === seg[i]) { i++; n = 0; if (i < seg.length) out += sep; }
-            } else if (n > 0 && i < seg.length - 1) {   // người dùng tự gõ dấu phân cách: chuẩn hóa thành dấu của ô
+            } else if (n > 0 && i < seg.length - 1) {
                 if (n === 1) out = out.slice(0, -1) + '0' + out.slice(-1);
                 out += sep; i++; n = 0;
             }
@@ -5278,7 +5246,7 @@ function promptText(title, ph, def) {
         if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); return closePop(true); }
         if (k === 'Tab') { e.preventDefault(); e.stopImmediatePropagation(); return closePop(true); }
         if (!pop.contains(tg)) return;
-        e.stopPropagation();   // phím tắt của app không chạy khi đang chọn
+        e.stopPropagation();
         const c = cur;
         if (tg.classList.contains('dpd') && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End'].includes(k)) {
             e.preventDefault();
@@ -5341,7 +5309,6 @@ function promptText(title, ph, def) {
         if (!r.width || !r.height) return;
         inp._pk = 1;
         const t = inp.type;
-        // Khung (div) gồm ô gõ tay + biểu tượng ở bên phải: gõ trực tiếp HOẶC bấm biểu tượng / phím ↓ để mở bộ chọn
         const b = document.createElement('div'), ti = document.createElement('input');
         b.className = 'ddb dpb dpi ' + t; b.setAttribute('role', 'group');
         ti.type = 'text'; ti.className = 'dpx'; ti.autocomplete = 'off'; ti.spellcheck = false; ti.maxLength = ML[t]; ti.placeholder = PF[t];
@@ -5352,17 +5319,16 @@ function promptText(title, ph, def) {
         const cs = getComputedStyle(inp), par = inp.parentElement;
         b.style.width = par && r.width >= par.clientWidth - 2 ? '100%' : r.width + 'px';
         b.style.height = r.height + 'px'; b.style.margin = cs.margin; b.style.flex = cs.flex;
-        b.focus = o => ti.focus(o);   // mã cũ (đóng bộ chọn) trả tiêu điểm về khung này
+        b.focus = o => ti.focus(o);
         const show = () => { const v = inp.value; ti.value = v ? fmt(t, v) : ''; b.classList.toggle('empty', !v); };
-        const upd = () => { b.disabled = ti.disabled = inp.disabled; if (document.activeElement !== ti) show(); };   // đang gõ dở thì không ghi đè
+        const upd = () => { b.disabled = ti.disabled = inp.disabled; if (document.activeElement !== ti) show(); };
         const d1 = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
         Object.defineProperty(inp, 'value', { get() { return d1.get.call(this); }, set(v) { d1.set.call(this, v); upd(); }, configurable: true });
         inp._pku = upd; upd();
         inp.insertAdjacentElement('afterend', b);
         inp.classList.add('dd-native'); inp.tabIndex = -1; inp.setAttribute('aria-hidden', 'true');
-        // Đọc chữ đã gõ -> giá trị chuẩn ISO. Sai thì hoàn lại giá trị cũ và báo; bắt buộc thì không cho để trống
         const commit = () => {
-            const raw = ti.value.trim().replace(/[\/:\-.\s]+$/, ''), now = inp.value;   // bỏ dấu thừa ở cuối ("18/11/" -> "18/11")
+            const raw = ti.value.trim().replace(/[\/:\-.\s]+$/, ''), now = inp.value;
             const p = t === 'time' ? parseTime(raw) : t === 'month' ? parseMonth(raw, now) : parseDate(raw, now);
             let bad = p === null || (p === '' && inp.required);
             if (!bad && p && t === 'date' && ((inp.min && p < inp.min) || (inp.max && p > inp.max))) bad = true;
@@ -5377,8 +5343,8 @@ function promptText(title, ph, def) {
         ti.addEventListener('focus', () => { closePop(); setTimeout(() => { if (document.activeElement === ti) { try { ti.select(); } catch (e) { } } }, 0); });
         ti.addEventListener('blur', () => { commit(); });
         ti.addEventListener('input', e => {
-            e.stopPropagation();   // chữ đang gõ chưa phải giá trị thật: không báo cho mã khác
-            if (/^delete/.test(e.inputType || '') || ti.selectionStart !== ti.value.length) return;   // xóa / sửa giữa chừng: không tự chèn
+            e.stopPropagation();
+            if (/^delete/.test(e.inputType || '') || ti.selectionStart !== ti.value.length) return;
             const m = maskIn(t, ti.value);
             if (m !== ti.value) ti.value = m;
         });
@@ -5387,15 +5353,14 @@ function promptText(title, ph, def) {
             const k = e.key;
             if (k === 'Enter') {
                 commit();
-                if (e.ctrlKey || e.metaKey) return;   // Ctrl+Enter: để phím tắt của app chạy sau khi đã ghi nhận giá trị
+                if (e.ctrlKey || e.metaKey) return;
                 e.preventDefault(); e.stopPropagation();
                 try { ti.select(); } catch (x) { }
             } else if (k === 'Escape') {
-                if (ti.value !== (inp.value ? fmt(t, inp.value) : '')) { e.preventDefault(); e.stopPropagation(); show(); try { ti.select(); } catch (x) { } }   // đang sửa dở: chỉ hoàn lại, chưa đóng cửa sổ
+                if (ti.value !== (inp.value ? fmt(t, inp.value) : '')) { e.preventDefault(); e.stopPropagation(); show(); try { ti.select(); } catch (x) { } }
             } else if (k === 'ArrowDown' || k === 'F4') { e.preventDefault(); e.stopPropagation(); open(); }
         });
-        b.addEventListener('click', e => { if (e.target === b) { e.preventDefault(); open(); } });   // bấm biểu tượng bên phải
-        // bấm vào chữ của nhãn <label> thì đưa con trỏ vào ô gõ
+        b.addEventListener('click', e => { if (e.target === b) { e.preventDefault(); open(); } });
         const lab = inp.closest('label');
         if (lab && !lab._pkl) { lab._pkl = 1; lab.addEventListener('click', e => { if (e.target === lab || (e.target.nodeType === 1 && !e.target.closest('button,input,select,textarea,a,.dpi'))) { const bb = lab.querySelector('.dpb'); if (bb && !bb.disabled) { e.preventDefault(); bb.focus(); } } }); }
     }
@@ -5412,8 +5377,6 @@ function promptText(title, ph, def) {
     later();
 })();
 
-// ===== Đo chiều cao thật của thanh trên (.top) và thanh dưới (#bn) =====
-// Trước đây --hd cố định 60px + vùng tai thỏ, nhưng thanh thật cao khoảng 55px + tai thỏ (và đổi theo cỡ chữ / zoom), nên các thanh dính (ngày, tab, danh sách) hở hoặc bị thanh trên đè.
 (function () {
     const R = document.documentElement;
     const set = () => {
@@ -5428,15 +5391,12 @@ function promptText(title, ph, def) {
         const ro = new ResizeObserver(set), top = document.querySelector('.top');
         if (top) ro.observe(top);
         const hook = () => { const bn = document.getElementById('bn'); if (bn) { ro.observe(bn); set(); return true; } return false; };
-        if (!hook()) { let n = 0; const t = setInterval(() => { if (hook() || ++n > 20) clearInterval(t); }, 500); }   // #bn do app.js dựng sau, chờ tối đa 10 giây
+        if (!hook()) { let n = 0; const t = setInterval(() => { if (hook() || ++n > 20) clearInterval(t); }, 500); }
     }
     addEventListener('resize', set);
     addEventListener('orientationchange', () => setTimeout(set, 300));
 })();
 
-// ===================== Đăng nhập và thiết bị (trước đây: security.js) =====================
-// Phần "Đăng nhập và thiết bị" trong Cài đặt: thiết bị tin cậy, lịch sử đăng nhập, thu hồi đăng nhập trên máy khác.
-// Nạp sau app.js (dùng chung $, esc, ask, toast, STORE, lockExpired, LOGOUT_ALL_AT).
 const SES = STORE ? STORE.replace(/[^/]*$/, 'sessions') : '';
 let HIST_ALL = false;
 
@@ -5461,14 +5421,22 @@ function secSection() {
 
 async function logoutAll() {
     if (!await ask('Thu hồi đăng nhập trên máy khác?', 'Mọi máy khác phải nhập lại mật khẩu. Máy này vẫn giữ đăng nhập.', { icon: '🔒', ok: 'Thu hồi' })) return;
+    let pk = false, pw = '';
+    if (PK_OK && pkFlag()) {
+        pk = await ask('Xóa cả passkey?', '', { icon: '🔑', ok: 'Xóa passkey', cancel: 'Giữ lại' });
+        if (pk) {
+            const p = await askPw('Nhập mật khẩu để xóa passkey');
+            if (p === null) return;
+            pw = p;
+        }
+    }
     LOGOUT_ALL_AT = Date.now();
-    const j = await sesCall({ act: 'revokeOthers' });
+    const j = await sesCall({ act: 'revokeOthers', pk: pk ? 1 : 0, pw });
     LOGOUT_ALL_AT = Date.now();
     toast(j.ok ? 'Đã thu hồi đăng nhập trên các máy khác' : (j.err || 'Không thực hiện được'));
-    if (j.ok) secHistLoad();
+    if (j.ok) { secHistLoad(); if (pk) { pkSet(false); secLoad(); } }
 }
 
-// Gọi từ lock() trong app.js: xóa bản lưu offline của sổ (không đụng sổ nợ / cài đặt, và không xóa khi còn thay đổi chưa gửi)
 function wipeLocal() {
     if (localStorage.wipeLock !== '1') return;
     if (typeof OB !== 'undefined' && OB && OB.n) return;
@@ -5482,7 +5450,6 @@ document.addEventListener('change', e => {
     toast(e.target.checked ? 'Sẽ xóa bản lưu sổ trên máy này mỗi khi khóa' : 'Đã tắt xóa bản lưu khi khóa');
 });
 
-// ---- Thiết bị tin cậy: mặc định KHÔNG tin cậy (phiên 12 giờ). Tin cậy = phiên tự gia hạn khi còn dùng, hết hạn nếu 24 giờ không mở (tối đa 30 ngày). ----
 async function secTrustLoad() {
     const box = $('#trustcard'); if (!box) return;
     box.innerHTML = '<div class="sec">Thiết bị tin cậy</div><p class="hint">Đang tải…</p>';
@@ -5490,7 +5457,7 @@ async function secTrustLoad() {
     const b2 = $('#trustcard'); if (!b2) return;
     if (!j.ok) { b2.innerHTML = `<div class="sec">Thiết bị tin cậy</div><p class="hint">${esc(j.err || 'Không tải được danh sách thiết bị')}</p>`; return; }
     const me = j.me || '-', list = j.list || [];
-    try { if (me !== '-') { localStorage.trust = '1'; localStorage.did = me; } else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { }   // đồng bộ cờ trên máy với server
+    try { if (me !== '-') { localStorage.trust = '1'; localStorage.did = me; } else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { }
     const row = x => `<div class="row"><span class="dot">${x.id === me ? '💻' : '🖥️'}</span><span class="m"><b>${esc(x.n || 'Thiết bị')}</b><small>Dùng lần cuối ${hFmt(x.l || x.t)}${x.ip ? ' · IP ' + esc(x.ip) : ''}</small></span>${x.id === me ? '<span class="chip on">Máy này</span>' : `<button type="button" class="btn" data-trust="del:${esc(x.id)}">Bỏ tin cậy</button>`}</div>`;
     b2.innerHTML = `<div class="sec">Thiết bị tin cậy</div>
 <div class="menu"><label class="row sw"><span class="dot">🛡️</span><span class="m"><b>Tin cậy thiết bị này</b><small>Tắt (mặc định): phiên hết hạn sau 12 giờ kể từ lúc đăng nhập. Bật: phiên tự gia hạn khi bạn còn dùng, chỉ hết hạn nếu 24 giờ không mở, tối đa 30 ngày. Chỉ bật trên máy của riêng bạn.</small></span><input type="checkbox" role="switch" id="trustHere" ${me !== '-' ? 'checked' : ''}></label></div>`
@@ -5523,7 +5490,7 @@ async function secHistLoad() {
     const b2 = $('#histcard'); if (!b2) return;
     if (!j.ok) { b2.innerHTML = `<div class="sec">Lịch sử đăng nhập</div><p class="hint">${esc(j.err || 'Không tải được lịch sử')}</p>`; return; }
     const list = j.list || [], rev = +j.rev || 0, me = j.me || {};
-    let meSeen = false;   // chỉ gắn "Máy này" cho lần đăng nhập thành công mới nhất khớp IP + trình duyệt
+    let meSeen = false;
     const row = x => {
         const here = !meSeen && x.ok && x.ip === me.ip && x.d === me.d; if (here) meSeen = true;
         const gone = x.ok && x.t < rev;
@@ -5548,11 +5515,8 @@ document.addEventListener('click', async e => {
     }
 });
 
-// ===================== Cảnh báo hạn mức khi nhập (trước đây: limlive.js) =====================
-// Cảnh báo hạn mức NGAY KHI NHẬP khoản chi (trước khi bấm Lưu). Nạp sau app.js; dùng E, S, stx(), heldSet(), amtVal(), ymd(), vnd(), emo(), $.
-// Chỉ đọc dữ liệu, không ghi gì. Sau khi lưu, cảnh báo "bội chi" cũ trong limCheck() vẫn chạy như trước.
 (function () {
-    const WARN = 0.8;   // từ 80% hạn mức trở lên mới hiện, giống mức "sắp hết" ở trang Tổng quan
+    const WARN = 0.8;
     let raf = 0;
 
     function lines() {
@@ -5560,7 +5524,7 @@ document.addEventListener('click', async e => {
         const fa = $('#fa'); if (!fa) return [];
         const amt = amtVal(fa.value || ''); if (!(amt > 0)) return [];
         const acc = ($('#fc') || {}).value || E.acc;
-        if (heldSet().has(acc)) return [];                                   // tài khoản giữ hộ không tính thu chi
+        if (heldSet().has(acc)) return [];
         const date = ($('#fd') || {}).value || ymd(new Date()), cat = ($('#fp') || {}).value || E.cat || '';
         const others = stx().filter(t => t.type === 'Chi' && String(t.id) !== String(E.id));
         const out = [];
@@ -5593,5 +5557,5 @@ document.addEventListener('click', async e => {
     const ov = $('#ov');
     if (ov) ['input', 'change', 'click'].forEach(ev => ov.addEventListener(ev, later));
     const sh = $('#sh');
-    if (sh) new MutationObserver(later).observe(sh, { childList: true });   // form() dựng lại #sh: vẽ lại ngay, không lặp vì chỉ theo dõi con trực tiếp
+    if (sh) new MutationObserver(later).observe(sh, { childList: true });
 })();

@@ -660,10 +660,8 @@ svg{max-width:100%}
  .row{gap:10px}
 }
 
-/* ===== Ẩn mọi chỉ báo đồng bộ: người dùng không cần biết máy chủ đang làm gì ===== */
 #live,#st,#st2,#ofl{display:none!important}
 
-/* ===== Thanh điều hướng dưới (điện thoại) ===== */
 #bn{display:none}
 @media(max-width:699px){
  #bn{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;position:fixed;left:0;right:0;bottom:0;z-index:12;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--card) 90%,transparent);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:1px solid var(--line)}
@@ -675,7 +673,7 @@ svg{max-width:100%}
  .wrap{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
  .top .pri{display:none}
  html.sdo #bn{z-index:5}
- /* chạm dễ hơn */
+
  .chip{min-height:36px}.btn{min-height:42px}
  #tb button{height:46px;font-size:14.5px}
  .vsw{width:100%}.vsw button{flex:1 0 auto}
@@ -684,7 +682,6 @@ svg{max-width:100%}
 }
 @media print{#bn{display:none!important}}
 
-/* ===== Thẻ & tab: rõ ràng hơn ===== */
 .tabs button{min-height:38px;transition:background .15s,color .15s}
 .tabs button:not(.on):hover{color:var(--ink);background:color-mix(in srgb,var(--acc) 7%,transparent)}
 .card .ch{padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:14px}
@@ -697,7 +694,6 @@ svg{max-width:100%}
 button:focus-visible,.chip:focus-visible,.row:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .sheet .f label{font-weight:600}
 
-/* ===== Đồng bộ 3 chiều: thanh tiến trình dưới đáy + biểu tượng trên từng giao dịch ===== */
 #pg{top:auto;bottom:0;left:var(--sw,0px);transform:translateY(115%);border-bottom:0;border-top:1px solid var(--line2);box-shadow:0 -4px 18px #0002;padding-bottom:env(safe-area-inset-bottom)}
 #pg.on{transform:none}
 body:has(#ofl.on) #pg{bottom:42px}
@@ -722,7 +718,6 @@ body:has(#ofl.on) #pg{bottom:42px}
 .row.syn .dot{opacity:.75}
 @media print{#pg{display:none!important}}
 
-/* ===== Ô chọn: rộng = thẻ, hẹp/dài = thanh thả ===== */
 .pk{display:block}
 .pk>.pkc{display:none;margin-top:6px;gap:8px}
 .pk .chip{min-height:40px;padding:0 16px;font-weight:600}
@@ -732,26 +727,22 @@ body:has(#ofl.on) #pg{bottom:42px}
 .sheet select{-webkit-appearance:none;appearance:none;cursor:pointer;padding-right:38px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a90b5' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;background-size:16px}
 .sheet select option{background:var(--card);color:var(--ink)}
 
-/* ===== Form giao dịch: bố cục gọn, 2 cột khi rộng, nút lưu luôn thấy ===== */
 .sheet:has(#fa){--sp:22px;--sv:18px;--svb:calc(18px + env(safe-area-inset-bottom,0px));padding:var(--sv) var(--sp) var(--svb);max-height:94dvh}
 @media(min-width:700px){.ov.open .sheet:has(#fa){width:min(780px,94vw)}}
 @media(max-width:699px){.sheet:has(#fa){--sp:16px;--sv:14px;--svb:calc(14px + env(safe-area-inset-bottom,0px))}}
 
-/* Hàng đầu: tiêu đề + loại giao dịch */
 .sheet:has(#fa) .tfh{display:flex;align-items:center;gap:14px;margin-bottom:12px;padding-right:40px}
 .sheet:has(#fa) .tfh h3{margin:0;padding:0;white-space:nowrap;font-size:17px}
 .sheet:has(#fa) .tfh .seg{flex:1;margin:0 0 0 auto;max-width:420px}
 .sheet:has(#fa) .seg button{min-height:36px;padding:6px 4px}
 @media(max-width:699px){.sheet:has(#fa) .tfh{flex-direction:column;align-items:stretch;gap:10px;padding-right:34px}.sheet:has(#fa) .tfh .seg{max-width:none;margin-left:0}}
 
-/* Thân: trái = số tiền + ngày giờ, phải = tài khoản + hạng mục + ghi chú */
 .sheet:has(#fa) .tf{display:grid;gap:14px 24px}
 @media(min-width:700px){.sheet:has(#fa) .tf{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}}
 .sheet:has(#fa) .tf-l,.sheet:has(#fa) .tf-r{min-width:0}
 .sheet:has(#fa) .tf-r{align-content:start}
 .sheet:has(#fa) .f{gap:8px 10px}
 
-/* Số tiền: chữ ₫ đứng ngay sau số, gạch chân đổi màu khi nhập */
 .sheet:has(#fa) .amtw{display:flex;align-items:baseline;justify-content:center;gap:6px;border-bottom:2px solid var(--line2);transition:border-color .15s}
 .sheet:has(#fa) .amtw:focus-within{border-color:var(--acc)}
 .sheet:has(#fa) .amtw .amt{flex:1 1 auto;width:100%;min-width:0;border:0;margin:0;padding:2px 0;font-size:34px;text-align:center}
@@ -761,7 +752,6 @@ body:has(#ofl.on) #pg{bottom:42px}
 .sheet:has(#fa) .qk small{font-size:13px;line-height:1.3}
 .sheet:has(#fa) .qk .chip{min-height:30px;padding:0 12px;font-size:13px}
 
-/* Ô nhập và thẻ chọn gọn hơn */
 .sheet:has(#fa) .f input:not([type=checkbox]),.sheet:has(#fa) .f select{height:40px}
 .sheet:has(#fa) input[type=date],.sheet:has(#fa) input[type=time]{line-height:40px}
 .sheet:has(#fa) .f label,.sheet:has(#fa) .cbw .l{font-size:13px}
@@ -770,7 +760,6 @@ body:has(#ofl.on) #pg{bottom:42px}
 .sheet:has(#fa) .pk .chip{min-height:34px;padding:0 12px;font-size:13px}
 .sheet:has(#fa) .pk>.pkc{gap:6px;margin-top:4px}
 
-/* Chân form dính đáy: luôn thấy nút Lưu, nút phụ nằm cùng hàng khi rộng */
 .sheet:has(#fa) .sfoot{position:sticky;bottom:calc(-1 * var(--svb));margin:14px calc(-1 * var(--sp)) calc(-1 * var(--svb));padding:12px var(--sp) var(--svb);background:var(--pop);border-top:1px solid var(--line);z-index:3;display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
 .sheet:has(#fa) .sfoot>.btn.p{flex:1 1 220px;width:auto;height:44px;margin:0}
 .sheet:has(#fa) .sec2{display:flex;gap:8px;flex:0 1 auto}
@@ -778,7 +767,6 @@ body:has(#ofl.on) #pg{bottom:42px}
 .sheet:has(#fa) .sfoot .btn.d{background:transparent}
 @media(max-width:699px){.sheet:has(#fa) .sfoot>.btn.p{flex-basis:100%}.sheet:has(#fa) .sec2{flex:1 1 100%}.sheet:has(#fa) .sec2 .btn{flex:1}}
 
-/* Thanh tiến trình đồng bộ: không che hộp thoại; màn hình rộng thì thu thành thẻ nhỏ ở góc phải dưới */
 #pg{z-index:19}
 @media(min-width:700px){
   #pg{left:auto;right:16px;bottom:16px;width:min(380px,calc(100vw - 32px));border:1px solid var(--line2);border-radius:14px;overflow:hidden;transform:translateY(calc(100% + 32px))}
@@ -786,7 +774,6 @@ body:has(#ofl.on) #pg{bottom:42px}
   body:has(#ofl.on) #pg{bottom:58px}
 }
 
-/* ===== Cải tiến: màu theo loại giao dịch, ô ảnh gọn ===== */
 .sheet:has(#fa) .amtw:has(.amt.chi){--tc:var(--chi)}
 .sheet:has(#fa) .amtw:has(.amt.thu){--tc:var(--thu)}
 .sheet:has(#fa) .amtw:has(.amt.chuyen){--tc:var(--chuyen)}
@@ -797,9 +784,6 @@ body:has(#ofl.on) #pg{bottom:42px}
 .sheet:has(#fa) .thg{margin-top:6px}
 .sheet:has(#fa) .thg:not(:has(.th:not(.add))) .th.add{width:100%;height:46px;grid-auto-flow:column;gap:8px;justify-content:center}
 
-/* ===== Cải tiến màn hình đăng nhập ===== */
-
-/* ---- Sửa form Thêm giao dịch ---- */
 html:not(.dark) .btn.p{background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 60%,#B05BFF));color:#fff;border-color:transparent;box-shadow:0 6px 18px color-mix(in srgb,var(--acc) 36%,transparent)}
 .sheet:has(#fa) input[type=date]{font-size:15px;padding-left:8px;padding-right:8px}
 .cb input{font-size:14px;text-overflow:ellipsis}
@@ -809,25 +793,18 @@ html:not(.dark) .btn.p{background:linear-gradient(135deg,var(--acc),color-mix(in
 .unsure input,.unsure select,.unsure .amt{outline:2px solid #F5A623;outline-offset:1px;border-radius:var(--r,10px)}
 .unsure .pkc .chip.on{box-shadow:0 0 0 2px #F5A623}
 
-/* ======================================================================
-   Lớp làm đẹp + trải nghiệm (trước đây là polish.css)
-   ====================================================================== */
-/* polish.css — lớp làm đẹp, nạp SAU style.css. Chỉ thêm/ghi đè nhẹ, không đổi cấu trúc. */
 :root{--r:20px;--sh:0 1px 2px #1a1f5a0d,0 12px 30px -14px #2a2f7a33}
 html.dark{--sh:inset 0 1px 0 #ffffff0a,0 14px 34px -16px #000d}
 
-/* nền: lớp sáng loang nhẹ cho cả sáng/tối */
 html body:before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(720px 420px at 6% -6%,#6b7bff29,transparent 70%),radial-gradient(640px 380px at 100% 2%,#c04bff17,transparent 70%),radial-gradient(640px 380px at 92% 100%,#2de3a41c,transparent 70%)}
 html:not(.dark) body:before{opacity:.65}
 
-/* thẻ */
 .card{padding:20px;border-color:color-mix(in srgb,var(--line) 78%,transparent)}
 .card:hover{border-color:color-mix(in srgb,var(--acc) 26%,var(--line))}
 .card>h3,.ch{font-size:15.5px}
 .ph{margin-bottom:20px}.ph h1{font-size:30px;letter-spacing:-.03em}
 .mn{height:42px;border-radius:14px;box-shadow:var(--sh)}.mn button{width:40px}
 
-/* KPI: vạch màu theo loại + vòng sáng ở thẻ tổng tài sản; bỏ chữ phát sáng (trông như gạch chân) */
 .kpis{gap:14px}.kpi{padding:18px 20px}
 .kpi b{font-size:clamp(22px,2.2vw,28px)}
 .kpi:not(.h):before{content:"";position:absolute;left:20px;top:0;width:36px;height:3px;border-radius:0 0 5px 5px;background:var(--kc,var(--acc))}
@@ -835,29 +812,24 @@ html:not(.dark) body:before{opacity:.65}
 .kpi.h:after{content:"";position:absolute;right:-34px;top:-46px;width:170px;height:170px;border-radius:50%;background:radial-gradient(circle,#ffffff30,transparent 66%);pointer-events:none}
 html .kpi b.thu,html .kpi b.chi,html .dbal b.thu{text-shadow:none}
 
-/* nút, icon, chip */
 .ib{width:40px;height:40px;border-radius:12px;background:color-mix(in srgb,var(--card) 82%,transparent);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 .btn,.pri{height:40px;border-radius:12px}
 .btn:active,.pri:active,.ib:active,.chip:active{transform:scale(.96)}
 .chip{border-radius:999px;padding:8px 15px}
 .live{height:34px}
 
-/* danh sách giao dịch */
 button.row:hover{background:color-mix(in srgb,var(--acc) 7%,transparent);border-radius:12px}
 .row .dot{width:42px;height:42px;border-radius:14px}
 
-/* biểu đồ & thanh tiến độ */
 .cd svg rect{rx:4px}
 svg line[stroke="var(--line)"]{stroke-dasharray:3 5}
 .bar i{height:9px;border-radius:9px}.bar s{border-radius:9px}
 .bar s,.mbar s{box-shadow:0 3px 10px -3px color-mix(in srgb,var(--bc,var(--acc)) 60%,transparent)}
 
-/* banner dự báo */
 .insight{border-radius:18px;border-left:3px solid var(--acc);padding:16px 18px;align-items:center}
 .insight:before{content:"💡";font-size:18px;line-height:1;flex:none}
 .empty b{font-size:15px}
 
-/* sidebar */
 @media(min-width:960px){
 #sd{background:linear-gradient(180deg,color-mix(in srgb,var(--card) 94%,var(--acc)),var(--card));padding:20px 14px}
 #sd .brand{font-size:18px;padding:4px 8px 16px}
@@ -869,25 +841,19 @@ svg line[stroke="var(--line)"]{stroke-dasharray:3 5}
 .top{padding-block:14px}
 }
 
-/* khung nhập / hộp thoại */
 .sheet{border-top-left-radius:28px;border-top-right-radius:28px;box-shadow:0 -22px 60px -22px #000a}
 .sheet :where(input:not([type=checkbox]),select){height:46px;border-radius:14px;transition:border-color .15s,box-shadow .15s}
 .sheet :where(input,select):focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 18%,transparent)}
 #toast{border-radius:16px}
 
-/* đăng nhập */
-
-/* thanh điều hướng dưới (điện thoại) */
 #bn{-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);background:color-mix(in srgb,var(--card) 84%,transparent)}
 #bn .fab{background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 55%,#C026D3));box-shadow:0 10px 26px color-mix(in srgb,var(--acc) 45%,transparent)}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
-/* ux.css — lớp trải nghiệm, nạp SAU polish.css. Không đổi cấu trúc app, chỉ thêm/ghi đè nhẹ. */
 :root{--spring:cubic-bezier(.34,1.56,.64,1)}
 html{overscroll-behavior-y:contain}
 
-/* ───────── 1. Thẻ KPI gradient mềm + delta + sparkline ───────── */
 .kpis:not(.sm)>.kpi.h{background:linear-gradient(135deg,var(--hero),color-mix(in srgb,var(--hero) 62%,var(--acc)))}
 .kpis:not(.sm)>.kpi:not(.h){
   background:linear-gradient(150deg,color-mix(in srgb,var(--kc,var(--acc)) 14%,var(--card)) 0%,var(--card) 74%);
@@ -909,7 +875,6 @@ html.dark .kpis:not(.sm)>.kpi:not(.h){
 @keyframes spkd{from{stroke-dashoffset:1}}
 @keyframes spkf{from{opacity:0}}
 
-/* ───────── 2. Nảy kiểu lò xo: hộp nhập liệu + nút chính ───────── */
 @media(max-width:959px){
   html .ov .sheet{transform:translateY(56px);transition:transform .46s var(--spring)}
   html .ov:not(.open) .sheet{transition:transform .2s ease-in}
@@ -922,7 +887,6 @@ html.dark .kpis:not(.sm)>.kpi:not(.h){
 .qk .chip:active,.qamt .chip:active{transform:scale(.9)}
 .ib,.btn,.pri,.chip{transition:transform .32s var(--spring),background .15s,border-color .15s,color .15s,box-shadow .15s}
 
-/* ───────── 3. Cộng nhanh số tiền ───────── */
 .qamt{display:flex;gap:8px;overflow-x:auto;margin:-6px -2px 12px;padding:4px 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .qamt::-webkit-scrollbar{display:none}
 .qamt .chip{flex:none;min-height:36px;padding:0 14px;font-weight:700;font-variant-numeric:tabular-nums;
@@ -935,7 +899,6 @@ html.dark .kpis:not(.sm)>.kpi:not(.h){
 .qamt[data-ty=dc]{--tc:var(--dc)}
 .qamt .chip[data-qamt="0"]{color:var(--mut);border-color:var(--line);background:transparent}
 
-/* ───────── 4. Vuốt dòng giao dịch (chỉ thiết bị cảm ứng) ───────── */
 .swr{position:relative;overflow:hidden;border-bottom:1px solid var(--line)}
 .swr:last-child{border-bottom:0}
 .swr>.row{position:relative;z-index:1;border-bottom:0;touch-action:pan-y;will-change:transform;
@@ -956,14 +919,12 @@ html.dark .kpis:not(.sm)>.kpi:not(.h){
 .swr.arm .swb svg{transform:scale(1.18);transition:transform .2s var(--spring)}
 .swr.gone{height:0!important;opacity:0;border-color:transparent;transition:height .22s ease,opacity .2s ease}
 
-/* ───────── 5. Trạng thái trống có hình minh họa ───────── */
 .empty .ill{width:84px;height:84px;margin:0 auto 12px;color:var(--acc);animation:ufl 4.2s ease-in-out infinite}
 .empty .ill svg{width:100%;height:100%;display:block}
 .empty .hint{display:block;margin-top:2px;font-size:13px;color:var(--mut)}
 .empty .btn{margin-top:14px;padding:0 18px}
 @keyframes ufl{50%{transform:translateY(-5px)}}
 
-/* ───────── 6. Kéo xuống để làm mới ───────── */
 #ptr{position:fixed;left:50%;top:calc(var(--hd) + 6px);width:38px;height:38px;margin-left:-19px;border-radius:50%;
   display:grid;place-items:center;z-index:30;pointer-events:none;color:var(--acc);
   background:var(--card);box-shadow:var(--sh2);border:1px solid var(--line);
@@ -978,51 +939,37 @@ html.dark .kpis:not(.sm)>.kpi:not(.h){
   .empty .ill,.spk *{animation:none!important}
 }
 
-/* ═══════ layout (trước đây là layout.css) ═══════ */
-/* layout.css — nạp SAU style.css:  <link rel="stylesheet" href="layout.css">
-   Chỉ sửa bố cục, không đổi cấu trúc / app.js.
-   Mục tiêu: tự co giãn vừa mọi màn hình, không bị che / cắt / dồn ép. */
-
-/* ───────────── 1. Chữ không bị nén ───────────── */
 body{letter-spacing:0}
 .sheet h3,.ph h1,.kpi b,.amt{letter-spacing:-.01em}
 .btn,.pri,.seg button,.tabs button{white-space:nowrap}
 .btn{min-width:0;line-height:1.2}
 
-/* ───────────── 2. Form Thêm giao dịch — DÙNG CHUNG ───────────── */
-/* Bỏ toàn bộ phần gợi ý: "+000", "Gõ 50k, 1.5tr...", +10k +20k +50k +100k, khung hint */
 .sheet:has(#fa) .qk,
 .sheet:has(#fa) .qamt,
 .sheet:has(#fa) .hint{display:none!important}
 
-/* Không phần nào được tràn ngang */
 .sheet:has(#fa),.sheet:has(#fa) .tf,.sheet:has(#fa) .tf-l,.sheet:has(#fa) .tf-r,
 .sheet:has(#fa) .f,.sheet:has(#fa) .pk{min-width:0;max-width:100%;box-sizing:border-box}
 
-/* Các hàng thẻ chọn (tài khoản, hạng mục...) xuống dòng thay vì bị cắt / phải cuộn */
 .sheet:has(#fa) .chips,
 .sheet:has(#fa) .pk .pkc,
 .sheet:has(#fa) .pk>div{flex-wrap:wrap;overflow:visible;min-width:0}
 .sheet:has(#fa) .pk .chip,.sheet:has(#fa) .chips .chip{
   flex:0 1 auto;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
 
-/* Ngày + giờ: hai ô đều nhau, ô nào cũng đủ chỗ */
 .sheet:has(#fa) .tf-l .f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 .sheet:has(#fa) .tf-l .qd3{grid-column:1/-1}
 .sheet:has(#fa) input[type=date],.sheet:has(#fa) input[type=time]{
   min-width:0;width:100%;font-size:16px;padding:0 10px;text-overflow:clip}
 
-/* Số tiền: to, rộng hết khung, không co lại */
 .sheet:has(#fa) .amtw{padding:8px 0 4px;margin-bottom:8px}
 .sheet:has(#fa) .amtw .amt{
   flex:1 1 auto;width:100%;min-width:0;max-width:none;
   field-sizing:fixed;text-align:right;font-size:clamp(30px,8vw,46px);line-height:1.1;padding:0}
 .sheet:has(#fa) .amtw .cur{font-size:clamp(18px,4.5vw,22px);padding-left:4px}
 
-/* Chân form: nút Lưu luôn thấy, nền kín */
 .sheet:has(#fa) .sfoot{flex-wrap:wrap}
 
-/* ───────────── 3. Điện thoại + tablet (< 960px): MỘT CỘT ───────────── */
 @media(max-width:959px){
   .ov.open .sheet:has(#fa){width:min(640px,calc(100vw - 16px));max-width:100%}
   .sheet:has(#fa) .tf{grid-template-columns:minmax(0,1fr)!important;gap:14px}
@@ -1036,7 +983,6 @@ body{letter-spacing:0}
   .sheet:has(#fa) .sec2 .btn{white-space:normal;padding:8px 10px;min-height:44px;height:auto}
 }
 
-/* ───────────── 4. Máy tính (≥ 960px): HAI CỘT cân nhau ───────────── */
 @media(min-width:960px){
   .ov.open .sheet:has(#fa){width:min(900px,94vw);padding:28px 32px 0;max-height:92dvh}
 
@@ -1058,7 +1004,6 @@ body{letter-spacing:0}
   .sheet:has(#fa) .amtw .amt{font-size:52px}
 }
 
-/* ───────────── 5. Trang chủ / nội dung — máy tính ───────────── */
 @media(min-width:1280px){
   main,#qb{max-width:1560px}
   .grid.a{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
@@ -1071,7 +1016,6 @@ body{letter-spacing:0}
   .row .m b{white-space:normal;overflow:visible}
 }
 
-/* ───────────── 6. Điện thoại: nút không bị xuống dòng xấu ───────────── */
 @media(max-width:699px){
   .btn{padding-inline:12px}
   .btn.wrapok,.btn[data-wrap]{white-space:normal}
@@ -1079,28 +1023,23 @@ body{letter-spacing:0}
   .sec2 .btn,.fb .btn{display:flex;align-items:center;justify-content:center;text-align:center;height:auto;min-height:46px}
 }
 
-/* ═══════ fixes (trước đây là fixes.css) ═══════ */
-/* fixes.css — nạp SAU layout.css. Chỉ vá các lỗi tràn/đè nhìn thấy trên điện thoại, không đổi giao diện cũ. */
 html,body{overflow-x:clip}
-/* Cài đặt: nút "Thông báo" không bị nút đóng (×) đè */
+
 .sheet>.shh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-right:48px}
 .sheet>.shh h3{margin:0;padding-right:0;flex:1 1 auto}
-/* Nhắc nhở: ô giờ giữ 104px, không phình 100% làm tràn khung */
+
 .sheet .rem-t{flex-wrap:nowrap}
 .sheet .rem-t input.tm{width:104px;max-width:104px;flex:none;padding:0 8px}
 .sheet .rem-t input.tx{flex:1 1 0;width:auto}
 .sheet .rem,.sheet .rem-t>*{min-width:0}
-/* Thanh tab trong popup: cuộn ngang gọn, không cắt chữ */
+
 .sheet .tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .sheet .tabs::-webkit-scrollbar{display:none}
 .sheet .tabs button{flex:1 0 auto;white-space:nowrap}
-/* Thanh tiến trình đồng bộ: gọn, bỏ hàng "Thiết bị > Redis > Google Sheet" bị cắt nửa chữ */
+
 #pg .pgs{display:none}
 #pg .pgt{padding:6px 14px}
 
-/* ───────────── Form Thêm/Sửa giao dịch: KHUNG CỐ ĐỊNH ─────────────
-   Trước đây khung cao theo nội dung nên đổi tab Chi/Thu/Chuyển/Điều chỉnh hoặc mở danh sách chọn là khung phình/co.
-   Giờ khung có chiều cao cố định; phần nhập cuộn bên trong, tiêu đề và nút Lưu luôn nằm yên. */
 .ov.open .sheet:has(#fa){
   display:flex;flex-direction:column;overflow:hidden;
   height:min(680px,calc(90dvh / var(--z,1)));max-height:calc(92dvh / var(--z,1))}
@@ -1112,45 +1051,30 @@ html,body{overflow-x:clip}
   .sheet:has(#fa)>.tf{align-content:stretch}
 }
 
-/* ───────────── Bỏ viền: dùng nền dịu thay đường kẻ ───────────── */
 .sheet,#cf .box,.card,.mi,.rem,.sum span,.qp,.tip,#qb .qrow,.cbl,#sx,
 .ib,.live,.usr,.mn,.btn,.chip,.seg,.tabs,.days button,#cf .bt button,
 html:not(.dark) .card,html:not(.dark) .top,html:not(.dark) #sd,
 #sd,.top,.sfoot,#pg,.sheet:has(#fa) .tf-l{border-color:transparent}
-/* Ô nhập: nền xám nhạt, chỉ hiện viền màu khi đang gõ */
+
 .sheet :where(input:not([type=checkbox]),select),.f input,.f select,.fp input,.fp select,.fpn .fp2 input,.fpn .fp2 select,.ba,.search{
   border-color:transparent;background:var(--soft)}
 .sheet :where(input:not([type=checkbox]),select):focus,.f input:focus,.f select:focus,.fp input:focus,.fp select:focus,.ba:focus,.search:focus{
   border-color:var(--acc);background:var(--field)}
-/* Thẻ chọn & nút phụ: nền soft để vẫn nhìn ra khi không có viền */
+
 .chip:not(.on),.btn:not(.p):not(.d),.ib,.live,.usr,.mn,.sum span{background:var(--soft)}
 .seg,.tabs{background:var(--soft)}
-/* Đường kẻ giữa các dòng danh sách: mờ hẳn, chỉ còn đủ để phân nhóm */
+
 .row,.rr,.li,.iss,.kr,.an,.dh{border-bottom-color:color-mix(in srgb,var(--line) 35%,transparent)}
 .sheet:has(#fa) .tf-l{border-right:0}
 .sfoot{border-top:0}
 
-/* Cài đặt › Ghi chép: ô chọn tài khoản trong dòng cài đặt không chiếm hết chiều ngang */
 .row select.tx{flex:0 1 200px;max-width:50%;min-width:0}
 
-
-/* fixes2.css — DÁN VÀO CUỐI style.css (index.html chỉ nạp style.css), rồi tăng V trong sw.js lên 'stc-v41' */
-
-/* 1. Header/tiêu đề ngày/thanh tab dính (sticky) bị hỏng vì overflow-x:hidden đặt trên cả html và body.
-      `clip` vẫn chặn tràn ngang nhưng không biến body thành khung cuộn nên sticky chạy lại bình thường. */
 html,body{overflow-x:clip}
 
-/* 2. Ô nhập số tiền: bỏ vòng viền focus bao quanh số (trông như một khung đen méo quanh chữ "0") */
 .sheet:has(#fa) .amtw .amt:focus,
 .sheet:has(#fa) .amtw .amt:focus-visible{outline:0;box-shadow:none}
 
-
-/* 4. Máy tính: form Thêm/Sửa giao dịch cân đối 2 cột, bớt khoảng trống.
-      - Không dùng nút × (bấm ra ngoài / Esc là đóng) nên bỏ phần chừa chỗ bên phải hàng loại giao dịch.
-      - Ô số tiền là "thẻ" lớn tự giãn cho cột trái cao bằng cột phải; ngày/giờ nằm dưới.
-      - Chiều cao khung tự khớp: Chi/Thu/Chuyển 470px, Điều chỉnh 390px,
-        +40px khi đã có ảnh đính kèm, +76px khi có hàng "Quét ảnh" (giao dịch mới), +190px khi đang xem kết quả AI.
-        Khung vẫn cố định lúc gõ nên không giật; đổi loại/đính kèm thì co giãn mượt 0,2 giây. */
 @media(min-width:960px){
   .ov.open .sheet:has(#fa){
     --hb:470px;--hs:0px;--ha:0px;
@@ -1179,52 +1103,39 @@ html,body{overflow-x:clip}
   .sheet:has(#fa) .sfoot>.btn.p,.sheet:has(#fa) .sec2 .btn{height:44px}
 }
 
-/* 5. Danh sách gợi ý Hạng mục/Chi tiết nằm trong vùng cuộn nên bị cắt đáy: chừa chỗ khi đang mở */
 .sheet:has(#fa)>.tf:has(.cbl:not(.hide)){padding-bottom:210px}
 
-/* ═════════ BỐ CỤC (trước đây layout.css) ═════════ */
-/* Bố cục. Mục tiêu: tự co giãn vừa mọi màn hình, không bị che / cắt / dồn ép. */
-
-/* ───────────── 1. Chữ không bị nén ───────────── */
 body{letter-spacing:0}
 .sheet h3,.ph h1,.kpi b,.amt{letter-spacing:-.01em}
 .btn,.pri,.seg button,.tabs button{white-space:nowrap}
 .btn{min-width:0;line-height:1.2}
 
-/* ───────────── 2. Form Thêm giao dịch — DÙNG CHUNG ───────────── */
-/* Bỏ toàn bộ phần gợi ý: "+000", "Gõ 50k, 1.5tr...", +10k +20k +50k +100k, khung hint */
 .sheet:has(#fa) .qk,
 .sheet:has(#fa) .qamt,
 .sheet:has(#fa) .hint{display:none!important}
 
-/* Không phần nào được tràn ngang */
 .sheet:has(#fa),.sheet:has(#fa) .tf,.sheet:has(#fa) .tf-l,.sheet:has(#fa) .tf-r,
 .sheet:has(#fa) .f,.sheet:has(#fa) .pk{min-width:0;max-width:100%;box-sizing:border-box}
 
-/* Các hàng thẻ chọn (tài khoản, hạng mục...) xuống dòng thay vì bị cắt / phải cuộn */
 .sheet:has(#fa) .chips,
 .sheet:has(#fa) .pk .pkc,
 .sheet:has(#fa) .pk>div{flex-wrap:wrap;overflow:visible;min-width:0}
 .sheet:has(#fa) .pk .chip,.sheet:has(#fa) .chips .chip{
   flex:0 1 auto;max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
 
-/* Ngày + giờ: hai ô đều nhau, ô nào cũng đủ chỗ */
 .sheet:has(#fa) .tf-l .f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 .sheet:has(#fa) .tf-l .qd3{grid-column:1/-1}
 .sheet:has(#fa) input[type=date],.sheet:has(#fa) input[type=time]{
   min-width:0;width:100%;font-size:16px;padding:0 10px;text-overflow:clip}
 
-/* Số tiền: to, rộng hết khung, không co lại */
 .sheet:has(#fa) .amtw{padding:8px 0 4px;margin-bottom:8px}
 .sheet:has(#fa) .amtw .amt{
   flex:1 1 auto;width:100%;min-width:0;max-width:none;
   field-sizing:fixed;text-align:right;font-size:clamp(30px,8vw,46px);line-height:1.1;padding:0}
 .sheet:has(#fa) .amtw .cur{font-size:clamp(18px,4.5vw,22px);padding-left:4px}
 
-/* Chân form: nút Lưu luôn thấy, nền kín */
 .sheet:has(#fa) .sfoot{flex-wrap:wrap}
 
-/* ───────────── 3. Điện thoại + tablet (< 960px): MỘT CỘT ───────────── */
 @media(max-width:959px){
   .ov.open .sheet:has(#fa){width:min(640px,calc(100vw - 16px));max-width:100%}
   .sheet:has(#fa) .tf{grid-template-columns:minmax(0,1fr)!important;gap:14px}
@@ -1238,7 +1149,6 @@ body{letter-spacing:0}
   .sheet:has(#fa) .sec2 .btn{white-space:normal;padding:8px 10px;min-height:44px;height:auto}
 }
 
-/* ───────────── 4. Máy tính (≥ 960px): HAI CỘT cân nhau ───────────── */
 @media(min-width:960px){
   .ov.open .sheet:has(#fa){width:min(900px,94vw);padding:28px 32px 0;max-height:92dvh}
 
@@ -1260,7 +1170,6 @@ body{letter-spacing:0}
   .sheet:has(#fa) .amtw .amt{font-size:52px}
 }
 
-/* ───────────── 5. Trang chủ / nội dung — máy tính ───────────── */
 @media(min-width:1280px){
   main,#qb{max-width:1560px}
   .grid.a{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
@@ -1273,7 +1182,6 @@ body{letter-spacing:0}
   .row .m b{white-space:normal;overflow:visible}
 }
 
-/* ───────────── 6. Điện thoại: nút không bị xuống dòng xấu ───────────── */
 @media(max-width:699px){
   .btn{padding-inline:12px}
   .btn.wrapok,.btn[data-wrap]{white-space:normal}
@@ -1281,28 +1189,23 @@ body{letter-spacing:0}
   .sec2 .btn,.fb .btn{display:flex;align-items:center;justify-content:center;text-align:center;height:auto;min-height:46px}
 }
 
-/* ═════════ VÁ LỖI & BỎ VIỀN (trước đây fixes.css) ═════════ */
-/* Vá các lỗi tràn/đè nhìn thấy trên điện thoại, không đổi giao diện cũ. */
 html,body{overflow-x:clip}
-/* Cài đặt: nút "Thông báo" không bị nút đóng (×) đè */
+
 .sheet>.shh{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding-right:48px}
 .sheet>.shh h3{margin:0;padding-right:0;flex:1 1 auto}
-/* Nhắc nhở: ô giờ giữ 104px, không phình 100% làm tràn khung */
+
 .sheet .rem-t{flex-wrap:nowrap}
 .sheet .rem-t input.tm{width:104px;max-width:104px;flex:none;padding:0 8px}
 .sheet .rem-t input.tx{flex:1 1 0;width:auto}
 .sheet .rem,.sheet .rem-t>*{min-width:0}
-/* Thanh tab trong popup: cuộn ngang gọn, không cắt chữ */
+
 .sheet .tabs{overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .sheet .tabs::-webkit-scrollbar{display:none}
 .sheet .tabs button{flex:1 0 auto;white-space:nowrap}
-/* Thanh tiến trình đồng bộ: gọn, bỏ hàng "Thiết bị > Redis > Google Sheet" bị cắt nửa chữ */
+
 #pg .pgs{display:none}
 #pg .pgt{padding:6px 14px}
 
-/* ───────────── Form Thêm/Sửa giao dịch: KHUNG CỐ ĐỊNH ─────────────
-   Trước đây khung cao theo nội dung nên đổi tab Chi/Thu/Chuyển/Điều chỉnh hoặc mở danh sách chọn là khung phình/co.
-   Giờ khung có chiều cao cố định; phần nhập cuộn bên trong, tiêu đề và nút Lưu luôn nằm yên. */
 .ov.open .sheet:has(#fa){
   display:flex;flex-direction:column;overflow:hidden;
   height:min(680px,calc(90dvh / var(--z,1)));max-height:calc(92dvh / var(--z,1))}
@@ -1314,36 +1217,26 @@ html,body{overflow-x:clip}
   .sheet:has(#fa)>.tf{align-content:stretch}
 }
 
-/* ───────────── Bỏ viền: dùng nền dịu thay đường kẻ ───────────── */
 .sheet,#cf .box,.card,.mi,.rem,.sum span,.qp,.tip,#qb .qrow,.cbl,#sx,
 .ib,.live,.usr,.mn,.btn,.chip,.seg,.tabs,.days button,#cf .bt button,
 html:not(.dark) .card,html:not(.dark) .top,html:not(.dark) #sd,
 #sd,.top,.sfoot,#pg,.sheet:has(#fa) .tf-l{border-color:transparent}
-/* Ô nhập: nền xám nhạt, chỉ hiện viền màu khi đang gõ */
+
 .sheet :where(input:not([type=checkbox]),select),.f input,.f select,.fp input,.fp select,.fpn .fp2 input,.fpn .fp2 select,.ba,.search{
   border-color:transparent;background:var(--soft)}
 .sheet :where(input:not([type=checkbox]),select):focus,.f input:focus,.f select:focus,.fp input:focus,.fp select:focus,.ba:focus,.search:focus{
   border-color:var(--acc);background:var(--field)}
-/* Thẻ chọn & nút phụ: nền soft để vẫn nhìn ra khi không có viền */
+
 .chip:not(.on),.btn:not(.p):not(.d),.ib,.live,.usr,.mn,.sum span{background:var(--soft)}
 .seg,.tabs{background:var(--soft)}
-/* Đường kẻ giữa các dòng danh sách: mờ hẳn, chỉ còn đủ để phân nhóm */
+
 .row,.rr,.li,.iss,.kr,.an,.dh{border-bottom-color:color-mix(in srgb,var(--line) 35%,transparent)}
 .sfoot{border-top:0}
 
-/* ───────────── Thẻ AI đọc ảnh: mỗi ô là một dòng bấm được{
-  display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left;
-  margin:0 0 6px;padding:9px 12px;border:0;border-radius:12px;
-  background:var(--soft);cursor:pointer;transition:background .15s,box-shadow .15s}
-/* Thẻ cao thì cuộn trong thẻ{max-height:min(320px,40dvh);overflow-y:auto;overscroll-behavior:contain}
-
-/* Bộ lọc lịch sử thông báo: cuộn ngang gọn trên màn hình hẹp */
 .sheet .seg.nf{display:flex;overflow-x:auto;scrollbar-width:none;margin:0 0 6px}
 .sheet .seg.nf::-webkit-scrollbar{display:none}
 .sheet .seg.nf button{flex:1 0 auto;white-space:nowrap;padding:6px 12px}
 
-
-/* ===== Ô chọn tùy biến: cùng bảng màu với app, hiện cả ở chế độ sáng và tối ===== */
 .dd-native{display:none!important}
 .ddb{display:block;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 38px 0 14px;border-radius:12px;border:1px solid var(--line);background:var(--field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a93c0' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center/16px;color:var(--ink);font:inherit;font-size:16px;cursor:pointer;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
 .ddb:hover{border-color:var(--line2)}.ddb:focus-visible,.ddb[aria-expanded=true]{outline:0;border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 18%,transparent)}.ddb:disabled{opacity:.55;cursor:not-allowed}
@@ -1353,16 +1246,15 @@ html:not(.dark) .card,html:not(.dark) .top,html:not(.dark) #sd,
 .ddo.act{background:var(--accl)}.ddo.sel{color:var(--acc);font-weight:700}.ddo.sel::after{content:"✓";font-weight:800}.ddo[aria-disabled=true]{opacity:.45;pointer-events:none}
 .ddg{padding:9px 12px 4px;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
 @keyframes ddin{from{opacity:0;transform:translateY(-4px)}}
-/* ô số: bỏ nút tăng giảm gốc */
+
 input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
-/* hộp nhập tên (thay prompt của trình duyệt) */
+
 .cfx{position:fixed;inset:0;z-index:60;background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:20px}
 .cfx .box{width:min(390px,100%);background:var(--pop);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:24px 22px 18px;box-shadow:var(--sh2);animation:ddin .15s}
 .cfx .ic{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;font-size:21px;background:var(--accl);margin-bottom:13px}.cfx h4{font:700 17px var(--fd);margin:0 0 10px}
 .cfx input{width:100%;height:46px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--field)}.cfx input:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 18%,transparent)}
 .cfx .bt{display:flex;gap:8px;margin-top:20px}.cfx .bt button{flex:1;padding:12px 8px;border-radius:10px;font-weight:700;font-size:14px;background:var(--soft);color:var(--ink);border:1px solid var(--line)}.cfx .bt .ok{background:var(--acc);color:var(--on-acc);border-color:transparent}
 
-/* ===== Bộ chọn ngày / giờ / tháng riêng (thay hộp chọn gốc của trình duyệt) ===== */
 .ddb.dpb{padding:0 36px 0 14px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a93c0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='16' rx='3'/%3E%3Cpath d='M8 3v4M16 3v4M3 10h18'/%3E%3C/svg%3E");background-size:17px}
 .ddb.dpb.time{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a93c0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7v5l3 2'/%3E%3C/svg%3E")}
 .ddb.dpb.empty{color:var(--mut)}
@@ -1393,14 +1285,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
 @media(max-width:520px){.dpm{width:min(320px,calc(100vw - 16px))}.dpd{height:42px}.dpc button{height:42px}}
 @media(prefers-reduced-motion:reduce){.dpm{animation:none}}
 
-
-/* ═════════ VÁ GIAO DIỆN (rà lại) ═════════ */
-/* Hàng cài đặt có ô chọn giờ/ngày tùy biến: giữ đúng cỡ, không dãn hết hàng làm nhãn bị bóp và ô thứ hai tràn khỏi hộp */
-.row>.ddb.dpb.time{width:112px!important;flex:none!important}   /* JS gán sẵn width inline theo ô gốc (đo sai thành 482px) nên cần !important */
+.row>.ddb.dpb.time{width:112px!important;flex:none!important}
 .row>.ddb.dpb:not(.time){width:150px!important;flex:none!important}
 .row:has(>.ddb.dpb){flex-wrap:wrap}
 .row:has(>.ddb.dpb)>.m{flex:1 1 140px;min-width:0}
-/* Thanh bên: menu tự cuộn bên trong, phần chào người dùng và nút Thu gọn luôn hiện (màn hình thấp / Windows 125% không bị cắt) */
+
 @media(min-width:960px){
   #sd{overflow:hidden}
   #tb{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;margin-left:-12px;padding-left:12px;scrollbar-width:thin}
@@ -1415,15 +1304,11 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
   #tb button{height:34px}
 }
 
-
-/* ═════════ SỬA: số tiền không tràn khung ═════════ */
-/* JS (fitAmt) tự thu nhỏ chữ khi số dài; đây là lớp chặn cuối để chữ không bao giờ lòi ra ngoài */
-.sheet:has(#fa) .amtw{min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden;padding:10px 16px}   /* khối trùng phía trên từng ghi đè padding về 0 nên ₫ dính mép */
+.sheet:has(#fa) .amtw{min-width:0;max-width:100%;box-sizing:border-box;overflow:hidden;padding:10px 16px}
 .sheet:has(#fa) .amtw .amt{min-width:0;max-width:calc(100% - 34px);box-sizing:border-box}
 .sheet:has(#fa) .amtw .cur{flex:none}
 .sheet:has(#fa) .amtw .amt{background:transparent}
 
-/* ═════════ SỬA: Cài đặt — 2 cột, chữ lớn, mô tả không bị cắt ═════════ */
 .ov.open .sheet:has(.stg){
   width:min(1280px,calc(96vw / var(--z,1)));max-width:none;
   display:flex;flex-direction:column;overflow:hidden;
@@ -1468,11 +1353,6 @@ input[type=number]{-moz-appearance:textfield;appearance:textfield}input[type=num
   .stb .rem-t .sw{margin-left:auto}
 }
 
-/* Đăng nhập: passkey là mặc định, ô mật khẩu chỉ hiện khi bấm "Nhập mật khẩu" */
-
-/* ===== Trang đăng nhập: bìa sổ kẻ dòng =====
-   Nền là trang sổ: dòng kẻ ngang mờ + hai đường lề dọc bên trái cột nội dung. Mọi thứ còn lại giữ phẳng, tĩnh.
-   Điều khiển bằng các id/class sẵn có: #pw #pwt #lb #lerr #lgreet #pkb #pwlink và html.pkh (có passkey) / html.pkm (đang ở chế độ passkey). */
 #login{--w:min(400px,calc(100vw - 48px));--mx:max(10px,calc((100vw - var(--w)) / 2 - 24px));--mk:color-mix(in srgb,var(--acc) 42%,transparent);--rl:var(--line);
   position:fixed;inset:0;z-index:50;overflow-y:auto;display:grid;background:var(--bg);
   padding:max(24px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(24px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left))}
@@ -1515,7 +1395,6 @@ html.pkm #login #pwlink{display:block}
 html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 @media(max-height:560px){#login .logo.pic{margin-bottom:16px}#lgreet{margin-bottom:20px}}
 
-/* Bộ chọn ngày / giờ / tháng: gõ tay được, hoặc bấm biểu tượng bên phải để chọn */
 .ddb.dpi{position:relative;padding:0!important;cursor:pointer}
 .dpi .dpx{display:block;width:calc(100% - 38px);height:100%!important;min-height:0!important;box-sizing:border-box;margin:0!important;padding:0 0 0 14px!important;border:0!important;border-radius:inherit;background:transparent!important;box-shadow:none!important;outline:0!important;color:inherit;font:inherit;font-size:16px!important;text-align:left;cursor:text;-webkit-appearance:none;appearance:none}
 .dpi .dpx::placeholder{color:var(--mut);opacity:1}
@@ -1525,7 +1404,6 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 @keyframes dpshake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 @media(prefers-reduced-motion:reduce){.dpi.bad{animation:none}}
 
-/* ===== Thanh trạng thái đồng bộ — 2 bước: Thiết bị → Google Sheet (dựng lại, ghi đè các quy tắc #pg ở trên) ===== */
 #pg{display:flex!important;flex-direction:column}
 #pg .pgb{order:-1}
 #pg .pgs{display:flex;align-items:center;gap:6px;padding:0 14px 8px}
@@ -1535,15 +1413,11 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 #pg[data-p=a] .pgs span:nth-of-type(1),#pg[data-p=b] .pgs span:nth-of-type(1),#pg[data-p=c] .pgs span:nth-of-type(2),#pg[data-p=ok] .pgs span{color:var(--thu);border-color:color-mix(in srgb,var(--thu) 45%,transparent);background:color-mix(in srgb,var(--thu) 12%,transparent)}
 #pg[data-p=ok] .pgs i{background:var(--thu)}
 
-/* UX: gợi ý Caps Lock, nút đăng nhập đang xử lý */
 #lcaps{margin:8px 2px 0;font-size:13px;font-weight:600;color:var(--dc)}#lcaps[hidden]{display:none}
 #login .go:disabled{opacity:.72;cursor:progress;filter:none}
 
-/* gợi ý hạng mục */
 .sg{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px}.sg:empty{display:none}.sgl{font-size:13px;font-weight:600;color:var(--mut)}
 
-/* ===== Phần 1: thanh đồng bộ không che nút dưới + chữ to hơn trên máy tính ===== */
-/* Điện thoại: thanh mỏng 3px ở mép trên, không chữ, không chặn thao tác, không che thanh dưới / nút thêm */
 @media(max-width:699px){
   #pg{top:0;bottom:auto;left:0;right:0;width:auto;border:0;border-radius:0;box-shadow:none;background:transparent;transform:translateY(-120%);z-index:120}
   #pg.on{transform:none}
@@ -1551,34 +1425,29 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
   #pg .pgb{order:0;height:3px;background:color-mix(in srgb,var(--acc,#4f6bff) 18%,transparent)}
   body:has(#ofl.on) #pg{bottom:auto}
 }
-/* Máy tính: phóng nhẹ từ 1280px (các mốc lớn hơn ở trên vẫn giữ) */
+
 @media(min-width:1280px) and (max-width:1599px){html{--z:1.1;zoom:var(--z)}}
 @media(min-width:1600px) and (max-width:2199px){html{--z:1.2;zoom:var(--z)}}
 @media print{html{zoom:1!important}}
 
-/* ═════════ v60: vá thanh ngang bị đè trên điện thoại + phóng cỡ chữ cho laptop ═════════ */
-/* --hd (chiều cao thanh trên) và --bn (chiều cao thanh dưới) được app.js đo thật; giá trị dưới đây chỉ là dự phòng */
 :root{--bn:calc(62px + env(safe-area-inset-bottom))}
 @media(max-width:699px){
-  /* Thanh "Đang offline": trước đây left = --sw (236px) và bottom = 0 nên đè lên nửa thanh điều hướng dưới. Nay nằm NGAY TRÊN thanh điều hướng, full chiều ngang */
+
   #ofl{left:0;right:0;bottom:var(--bn);z-index:11;padding:8px 14px;font-size:13px}
 }
-/* Laptop: trước chỉ phóng 1.1 từ 1280px nên chữ 13-14px rất nhỏ. Mốc media dùng bề ngang thật của cửa sổ */
+
 @media(min-width:1280px) and (max-width:1535px){html{--z:1.2;zoom:var(--z)}}
 @media(min-width:1536px) and (max-width:2199px){html{--z:1.25;zoom:var(--z)}}
-/* ═════════ v61: khít chỗ thưa ═════════ */
-/* Thẻ số liệu (Tổng / Số giao dịch / Lớn nhất / Tháng trước): ô tối thiểu 150px làm khung chi tiết ~627px chỉ xếp được 3 cột, thẻ thứ 4 rớt xuống một mình, bên phải trống.
-   Hạ ô tối thiểu xuống 128px => 4 thẻ nằm đủ một hàng; khung hẹp hơn 560px thì xếp 2x2 (không còn thẻ mồ côi). */
+
 .kpis.sm{grid-template-columns:repeat(auto-fit,minmax(128px,1fr))}
 .kpis.sm .kpi{padding:12px 13px}
 .kpis.sm .kpi b{font-size:18px}
 .mdd{container-type:inline-size}
 @container (max-width:560px){.kpis.sm:has(>.kpi:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
-/* Thanh trên máy tính: các nút dồn về bên phải, không để một dải trống ở giữa/bên phải */
+
 @media(min-width:700px){.top{justify-content:flex-end}}
 @media print{html{zoom:1!important}}
 
-/* ───────── Thanh bên: nút menu thoáng hơn, chữ vừa phải (sửa lỗi thanh chọn quá khít khi chữ phóng to) ───────── */
 @media(min-width:960px){
   #tb{gap:4px}
   #tb button{height:auto;min-height:44px;padding:0 16px;gap:13px;font-size:13px;line-height:1.25;border-radius:12px}
@@ -1586,16 +1455,13 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
   #tb .sep{padding:20px 16px 8px}
   #sd{padding-inline:14px}
 }
-/* Cửa sổ thấp: chỉ thu gọn vừa phải (trước đây ép cứng 34px nên thanh chọn bị bẹp), phần dư đã có thanh cuộn riêng */
+
 @media(min-width:960px) and (max-height:900px){
   #tb{gap:3px}
   #tb button{height:auto;min-height:40px}
   #tb .sep{padding:14px 16px 6px}
 }
 
-
-/* ═════════ v61: Cài đặt gọn lại, cỡ chữ thống nhất ═════════ */
-/* Vấn đề cũ: màn 1920px bị phóng 1.2 lần, bảng 1280px nên phình gần kín màn hình; tiêu đề/nhãn to nhưng mô tả, chú thích nhỏ và mờ; nút không thấy viền; công tắc tắt gần như chìm vào nền. */
 @media(min-width:1280px) and (max-width:1599px){html{--z:1;zoom:1}}
 @media(min-width:1600px) and (max-width:2199px){html{--z:1.1;zoom:var(--z)}}
 .ov.open .sheet:has(.stg){width:min(1040px,calc(94vw / var(--z,1)));height:min(740px,calc(90dvh / var(--z,1)));max-height:calc(94dvh / var(--z,1));padding:22px 28px 14px;font-size:15px}
@@ -1626,7 +1492,7 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
   .sheet .stn button{min-height:42px;padding:0 14px;font-size:14.5px}
   .stb .menu{padding:2px 14px}
 }
-/* ===== Đăng ký tài khoản (signup.js): cùng giao diện bìa sổ với đăng nhập ===== */
+
 #sf{position:relative;z-index:1;margin:auto;width:var(--w);display:none;flex-direction:column;align-items:stretch;text-align:left}
 #login.su #lf{display:none}
 #login.su #sf{display:flex}
@@ -1636,7 +1502,6 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 #sf #serr{min-height:20px;margin:0 0 4px;color:var(--bad,#d33);font:600 14px/1.4 var(--fb)}
 #login .lnk{align-self:flex-start;min-height:44px;margin:12px 0 0 -12px;padding:12px;color:var(--ink);font:600 15px/1 var(--fb);text-decoration:underline;text-underline-offset:4px}
 
-/* ===== Màn chặn "Tạo ví đầu tiên" khi sổ chưa có ví nào (signup.js) ===== */
 .wsel{width:100%;height:52px;padding:0 14px;border-radius:12px;border:1px solid var(--line2);background:var(--card);color:var(--ink);font:600 17px/1 var(--fb)}
 .wsel:focus{outline:0;border-color:var(--acc);box-shadow:0 0 0 4px color-mix(in srgb,var(--acc) 22%,transparent)}
 #wg{position:fixed;inset:0;z-index:3000;display:flex;align-items:center;justify-content:center;padding:20px;background:color-mix(in srgb,var(--ink) 45%,transparent);backdrop-filter:blur(6px)}
@@ -1656,3 +1521,4 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 #login #pr_rf input{margin-bottom:10px;padding-right:16px;font-size:17px;letter-spacing:.02em}
 #login #pr_rf p{margin:0 0 18px;color:var(--mut);font:500 15px/1.4 var(--fb)}
 #pr_rf #pr_rerr{min-height:20px;margin:0 0 4px;color:var(--ink);font:600 14px/1.4 var(--fb)}
+#cf .box input{display:block;width:100%;margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-family:inherit}#cf .box input:focus{outline:none;border-color:var(--acc)}

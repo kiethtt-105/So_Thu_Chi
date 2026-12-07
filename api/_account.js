@@ -1,27 +1,22 @@
-// /api/account — passkey (WebAuthn), mỗi người dùng một bộ passkey riêng (bảng passkeys + webauthn_challenges).
-// Đăng nhập bằng passkey thành công => cấp đúng cookie như đăng nhập mật khẩu (auth.cookie()) cho chủ của passkey đó. Thêm / xem / xóa passkey cần đang đăng nhập và chỉ đụng tới passkey của chính mình.
-// Đăng nhập bằng passkey dùng chế độ "discoverable": trình duyệt tự chọn passkey trên máy, máy chủ tìm chủ của passkey theo mã passkey (cred_id), không cần nhập email và không lộ email nào có passkey.
-// Challenge dùng một lần, hạn 2 phút, xóa nguyên tử khi dùng. Phần mã hóa WebAuthn nằm trong _lib.js.
 const crypto = require('crypto');
 const auth = require('./_lib');
 const { UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig, rest, enc } = auth;
-const MAX = 10, ALGS = [-7, -8, -257];   // ES256, EdDSA, RS256
+const MAX = 10, ALGS = [-7, -8, -257];
 const ipOf = auth.clientIp;
 
 const wrap = async fn => { try { return await fn(); } catch (e) { if (e instanceof UErr) throw e; throw new UErr(e && e.status ? 'Cơ sở dữ liệu: ' + e.message + ' (đã chạy patch_multiuser.sql chưa?)' : 'Không làm việc được với Supabase'); } };
 const chPut = (c, kind, uid) => wrap(async () => {
-  if (Math.random() < 0.05) rest('DELETE', 'webauthn_challenges?expires_at=lt.' + enc(new Date().toISOString()), undefined, 'return=minimal').catch(() => { });   // dọn thỉnh thoảng; cleanup_security() cũng dọn hằng ngày
+  if (Math.random() < 0.05) rest('DELETE', 'webauthn_challenges?expires_at=lt.' + enc(new Date().toISOString()), undefined, 'return=minimal').catch(() => { });
   await rest('POST', 'webauthn_challenges', [{ challenge: c, kind, user_id: uid || null }], 'return=minimal');
 });
-// Dùng challenge: xóa và trả về dòng đã xóa trong MỘT câu lệnh nên hai yêu cầu cùng lúc không thể cùng dùng một challenge. null nếu không có / hết hạn / sai loại.
 const chUse = (c, kind) => wrap(async () => {
   const a = await rest('DELETE', 'webauthn_challenges?challenge=eq.' + enc(String(c).slice(0, 100)) + '&kind=eq.' + kind + '&expires_at=gt.' + enc(new Date().toISOString()), undefined, 'return=representation');
   return a && a[0] || null;
 });
 const pkIds = uid => wrap(async () => (await rest('GET', 'passkeys?select=cred_id&user_id=eq.' + uid)).map(x => x.cred_id));
 
-const rlMap = new Map();   // đếm yêu cầu authopts theo IP (trong bộ nhớ instance, chỉ làm chậm kẻ đoán mò)
-let CNT = { n: 0, t: 0 };  // cache 20 giây: màn đăng nhập hỏi "has" mỗi lần mở
+const rlMap = new Map();
+let CNT = { n: 0, t: 0 };
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -39,7 +34,7 @@ module.exports = async (req, res) => {
   try {
     const cred = b.cred || {}, r = cred.response || {};
     switch (act) {
-      case 'has': {   // có passkey nào trong hệ thống không (không tiết lộ của ai). Giao diện chủ yếu dựa vào cờ lưu trên máy.
+      case 'has': {
         if (Date.now() - CNT.t > 20000) CNT = { n: (await wrap(() => rest('GET', 'passkeys?select=cred_id&limit=1'))).length, t: Date.now() };
         return send(200, { ok: true, has: CNT.n > 0 });
       }
@@ -51,7 +46,7 @@ module.exports = async (req, res) => {
         if (q.n > 30) return send(429, { ok: false, err: 'Thử quá nhiều lần, hãy đợi vài phút' });
         const c = newChallenge();
         await chPut(c, 'get', null);
-        return send(200, { ok: true, challenge: c, rpId: site(req).id, allow: [] });   // allow rỗng = trình duyệt tự tìm passkey của site này
+        return send(200, { ok: true, challenge: c, rpId: site(req).id, allow: [] });
       }
       case 'authverify': {
         const cid = String(cred.id || '');
@@ -70,10 +65,10 @@ module.exports = async (req, res) => {
         if (st && st.u === false) throw new UErr('Tài khoản không khả dụng');
         await Promise.all([
           wrap(() => rest('PATCH', 'passkeys?cred_id=eq.' + enc(cid), { counter: cnt, last_used: new Date().toISOString() }, 'return=minimal')),
-          auth.logLogin(req, 'Passkey', true, false, uid)   // ghi lịch sử lỗi thì vẫn cho đăng nhập
+          auth.logLogin(req, 'Passkey', true, false, uid)
         ]);
         const did = String(b.did || '').slice(0, 40), trusted = await auth.deviceTrusted(uid, did);
-        res.setHeader('Set-Cookie', auth.cookie(trusted ? did : '-', 0, uid));   // giống đăng nhập mật khẩu: mặc định không tin cậy
+        res.setHeader('Set-Cookie', auth.cookie(trusted ? did : '-', 0, uid));
         return send(200, { ok: true, trusted, uid, name: await auth.userName(uid) });
       }
       case 'info': {
@@ -82,13 +77,14 @@ module.exports = async (req, res) => {
         return send(200, { ok: true, passkeys: list.sort((p, q) => q.t - p.t) });
       }
       case 'regopts': {
+        await auth.confirmPw(req, S, b.pw);
         const ids = await pkIds(S.uid);
         if (ids.length >= MAX) throw new UErr('Tối đa ' + MAX + ' passkey, hãy xóa bớt');
         const c = newChallenge(), info = await auth.userInfo(S.uid), label = (info && info.email) || ('so-thu-chi-' + S.uid.slice(0, 8));
         await chPut(c, 'reg', S.uid);
         return send(200, {
           ok: true, challenge: c, rp: { name: 'Sổ Thu Chi', id: site(req).id },
-          user: { id: b64(S.uid), name: label, displayName: (await auth.userName(S.uid)) || label },   // mã người dùng WebAuthn = uid: mỗi người một passkey riêng, không ghi đè nhau trên cùng thiết bị
+          user: { id: b64(S.uid), name: label, displayName: (await auth.userName(S.uid)) || label },
           params: ALGS.map(alg => ({ type: 'public-key', alg })),
           sel: { residentKey: 'required', requireResidentKey: true, userVerification: 'required' }, exclude: ids
         });
@@ -109,10 +105,12 @@ module.exports = async (req, res) => {
         return send(200, { ok: true });
       }
       case 'pkdel': {
+        await auth.confirmPw(req, S, b.pw);
         const id = String(b.id || '');
         if (!id || id.length > 400) throw new UErr('Mã passkey không hợp lệ');
-        await wrap(() => rest('DELETE', 'passkeys?user_id=eq.' + S.uid + '&cred_id=eq.' + enc(id), undefined, 'return=minimal'));   // chỉ xóa được passkey của chính mình
+        await wrap(() => rest('DELETE', 'passkeys?user_id=eq.' + S.uid + '&cred_id=eq.' + enc(id), undefined, 'return=minimal'));
         CNT.t = 0;
+        await auth.tgSend(S.uid, '🔑 Một passkey vừa bị xóa khỏi Sổ Thu Chi\n' + auth.devName(req) + '\nIP: ' + ipOf(req) + '\nKhông phải bạn? Đổi mật khẩu và thu hồi đăng nhập.', false, 5000).catch(() => { });
         return send(200, { ok: true });
       }
     }
