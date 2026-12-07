@@ -562,7 +562,7 @@ async function pkLogin() {
         if (!cr) return;
         const r = cr.response;
         const j = await accCall({ act: 'authverify', did: (() => { try { return localStorage.did || ''; } catch (e) { return ''; } })(), cred: { id: cr.id, response: { clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature) } } });
-        if (j.ok) afterAuth(j, () => { try { localStorage.sess = Date.now(); if (j.trusted) localStorage.trust = '1'; else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { } touch(); });
+        if (j.ok) afterAuth(j, () => { try { localStorage.sess = Date.now(); if (j.trusted) localStorage.trust = '1'; else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { } pkSet(true); touch(); });
         else fail(j.err || 'Passkey không hợp lệ');
     } catch (e) {
         const n = e && e.name;

@@ -1649,3 +1649,10 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 #wg .go{height:52px;border:0;border-radius:12px;background:var(--acc);color:var(--on-acc);font:700 16px/1 var(--fb)}
 #wg .go:disabled{opacity:.7;cursor:progress}
 #wg .out{align-self:center;min-height:44px;padding:10px;color:var(--mut);font:600 14px/1 var(--fb);text-decoration:underline}
+
+#pr_rf{position:relative;z-index:1;margin:auto;width:var(--w);display:none;flex-direction:column;align-items:stretch;text-align:left}
+#login.pwreset #lf{display:none}
+#login.pwreset #pr_rf{display:flex}
+#login #pr_rf input{margin-bottom:10px;padding-right:16px;font-size:17px;letter-spacing:.02em}
+#login #pr_rf p{margin:0 0 18px;color:var(--mut);font:500 15px/1.4 var(--fb)}
+#pr_rf #pr_rerr{min-height:20px;margin:0 0 4px;color:var(--ink);font:600 14px/1.4 var(--fb)}

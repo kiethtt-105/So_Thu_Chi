@@ -540,7 +540,7 @@ async function backup(uid) {
 
 module.exports = {
   // cấu hình / xác thực
-  env, configured, kv, rest, enc, ok, session, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins,
+  env, configured, kv, sb, rest, enc, ok, session, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins,
   deviceTrusted, devAdd, devList, devDel, devKeep, isAdmin, userName, userInfo, FAIL_MAX, FAIL_WIN,
   // telegram theo từng người dùng
   tgGet, tgSet, tgDel, tgCall, tgSend,

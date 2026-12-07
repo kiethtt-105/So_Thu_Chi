@@ -16,6 +16,8 @@ module.exports = async (req, res) => {
     if (body.logout) { res.setHeader('Set-Cookie', auth.clear()); return res.status(200).json({ ok: true }); }
     if (body.login !== undefined) return await doLogin(req, res, body);
     if (body.signup) return await auth.doSignup(req, res, body);   // đăng ký tài khoản mới (có giới hạn theo IP và tổng số người)
+    if (body.forgot) return await require('./_reset').forgot(req, res, body);   // gửi mã đặt lại mật khẩu
+    if (body.reset) return await require('./_reset').reset(req, res, body);
     const S = await auth.session(req, res);
     if (!S) return res.status(401).json({ ok: false, auth: true, err: 'Chưa đăng nhập hoặc phiên đã hết hạn' });
 

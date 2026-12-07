@@ -100,11 +100,12 @@ module.exports = async (req, res) => {
         const cid = String(cred.id || ''), alg = +cred.alg;
         if (!cid || cid.length > 400 || !ALGS.includes(alg)) throw new UErr('Passkey không hợp lệ');
         const spki = unb(cred.publicKey);
-        try { pubKey(spki); } catch (e) { throw new UErr('Khóa passkey không hợp lệ'); }
+        try { const t = pubKey(spki).asymmetricKeyType; if (t !== { '-7': 'ec', '-8': 'ed25519', '-257': 'rsa' }[alg]) throw new Error('alg'); } catch (e) { throw new UErr('Khóa passkey không hợp lệ'); }
         if ((await pkIds(S.uid)).length >= MAX) throw new UErr('Tối đa ' + MAX + ' passkey, hãy xóa bớt');
         try { await rest('POST', 'passkeys', [{ user_id: S.uid, cred_id: cid, public_key: b64(spki), alg, counter: 0, name: auth.devName(req).slice(0, 60) }], 'return=minimal'); }
         catch (e) { if (e && e.status === 409) throw new UErr('Passkey này đã được đăng ký'); throw e; }
         CNT.t = 0;
+        await auth.tgSend(S.uid, '🔑 Một passkey mới vừa được thêm vào Sổ Thu Chi\n' + auth.devName(req) + '\nIP: ' + ipOf(req) + '\nKhông phải bạn? Xóa passkey này và đổi mật khẩu.', false, 5000).catch(() => { });
         return send(200, { ok: true });
       }
       case 'pkdel': {
