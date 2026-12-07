@@ -4,7 +4,7 @@ SET session_replication_role = replica;
 -- PostgreSQL database dump
 --
 
--- \restrict Sr3iIv8fSsFcHLxsWn9ybIfwffFILF84tLOQfZZuaUxdwLmN3uQpnfPAFtzQaTx
+-- \restrict KPzPbatxh2qaV1jhKfVLGQhlAQWiIbhDg18a3woDudWFwRbfDHwA2vV0W40zEGb
 
 -- Dumped from database version 17.12
 -- Dumped by pg_dump version 17.12
@@ -44,8 +44,6 @@ SET row_security = off;
 --
 
 INSERT INTO "auth"."users" ("instance_id", "id", "aud", "role", "email", "encrypted_password", "email_confirmed_at", "invited_at", "confirmation_token", "confirmation_sent_at", "recovery_token", "recovery_sent_at", "email_change_token_new", "email_change", "email_change_sent_at", "last_sign_in_at", "raw_app_meta_data", "raw_user_meta_data", "is_super_admin", "created_at", "updated_at", "phone", "phone_confirmed_at", "phone_change", "phone_change_token", "phone_change_sent_at", "email_change_token_current", "email_change_confirm_status", "banned_until", "reauthentication_token", "reauthentication_sent_at", "is_sso_user", "deleted_at", "is_anonymous") VALUES
-	('00000000-0000-0000-0000-000000000000', '33c0ddfe-a633-48ff-a76f-58f5924a053f', 'authenticated', 'authenticated', 'kiethtt01@mindx.net.vn', '$2a$10$v3WBNvq5o3sWuO1LvV3OxOcA41H0tyjoXc5vNzHndT1n7cLjgbPXW', '2026-12-07 04:24:14.014537+00', NULL, '', NULL, '', NULL, '', '', NULL, NULL, '{"provider": "email", "providers": ["email"]}', '{"display_name": "kiethtt01", "email_verified": true}', NULL, '2026-12-07 04:24:13.979726+00', '2026-12-07 04:24:14.015526+00', NULL, NULL, '', '', NULL, '', 0, NULL, '', NULL, false, NULL, false),
-	('00000000-0000-0000-0000-000000000000', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'authenticated', 'authenticated', 'kiethtt@mindx.net.vn', '$2a$10$8X1nUzomkItxzVjmCE/UIOYVcampHqATCPQQRd79/smo22mCnoMim', '2026-12-07 03:08:53.56228+00', NULL, '', NULL, '', NULL, '', '', NULL, NULL, '{"provider": "email", "providers": ["email"]}', '{"display_name": "kiethtt", "email_verified": true}', NULL, '2026-12-07 03:08:53.538552+00', '2026-12-07 03:08:53.563515+00', NULL, NULL, '', '', NULL, '', 0, NULL, '', NULL, false, NULL, false),
 	('00000000-0000-0000-0000-000000000000', '3b1c55f6-e33f-44a8-82f6-31de14b41727', 'authenticated', 'authenticated', 'kiethtt.105@gmail.com', '$2a$10$3.BgPI64icnXGxjQpMgWPefnkmdLTCYEiEIBLhW5MlxX5NGe81BeW', '2026-12-06 14:00:44.189298+00', NULL, '', NULL, '', '2026-12-07 04:08:54.960106+00', '', '', NULL, '2026-12-07 04:09:16.844627+00', '{"provider": "email", "providers": ["email"]}', '{"email_verified": true}', NULL, '2026-12-06 14:00:44.173461+00', '2026-12-07 04:09:16.850373+00', NULL, NULL, '', '', NULL, '', 0, NULL, '', NULL, false, NULL, false);
 
 
@@ -54,9 +52,7 @@ INSERT INTO "auth"."users" ("instance_id", "id", "aud", "role", "email", "encryp
 --
 
 INSERT INTO "auth"."identities" ("provider_id", "user_id", "identity_data", "provider", "last_sign_in_at", "created_at", "updated_at", "id") VALUES
-	('3b1c55f6-e33f-44a8-82f6-31de14b41727', '3b1c55f6-e33f-44a8-82f6-31de14b41727', '{"sub": "3b1c55f6-e33f-44a8-82f6-31de14b41727", "email": "kiethtt.105@gmail.com", "email_verified": false, "phone_verified": false}', 'email', '2026-12-06 14:00:44.184396+00', '2026-12-06 14:00:44.184452+00', '2026-12-06 14:00:44.184452+00', 'e4d04fec-3e5a-4373-ad52-dcfc37e21456'),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', '219992a8-2ab1-4686-9a26-e447ee0ed06b', '{"sub": "219992a8-2ab1-4686-9a26-e447ee0ed06b", "email": "kiethtt@mindx.net.vn", "email_verified": false, "phone_verified": false}', 'email', '2026-12-07 03:08:53.556689+00', '2026-12-07 03:08:53.55674+00', '2026-12-07 03:08:53.55674+00', 'e05ad27d-3f60-452e-b860-16845534ef41'),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', '33c0ddfe-a633-48ff-a76f-58f5924a053f', '{"sub": "33c0ddfe-a633-48ff-a76f-58f5924a053f", "email": "kiethtt01@mindx.net.vn", "email_verified": false, "phone_verified": false}', 'email', '2026-12-07 04:24:14.006702+00', '2026-12-07 04:24:14.006763+00', '2026-12-07 04:24:14.006763+00', 'd68e18eb-9e0d-4728-9552-749b489e5da0');
+	('3b1c55f6-e33f-44a8-82f6-31de14b41727', '3b1c55f6-e33f-44a8-82f6-31de14b41727', '{"sub": "3b1c55f6-e33f-44a8-82f6-31de14b41727", "email": "kiethtt.105@gmail.com", "email_verified": false, "phone_verified": false}', 'email', '2026-12-06 14:00:44.184396+00', '2026-12-06 14:00:44.184452+00', '2026-12-06 14:00:44.184452+00', 'e4d04fec-3e5a-4373-ad52-dcfc37e21456');
 
 
 --
@@ -208,13 +204,11 @@ INSERT INTO "auth"."refresh_tokens" ("instance_id", "id", "token", "user_id", "r
 --
 
 INSERT INTO "public"."accounts" ("user_id", "name", "type", "open_bal", "skip", "seq") OVERRIDING SYSTEM VALUE VALUES
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Tiền mặt', 'Tiền mặt', 0, false, 1),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Tiền mặt', 'Tiền mặt', 0, false, 2),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Vietcombank', 'Ngân hàng', 0, false, 3),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'MoMo', 'Tiết kiệm', 0, false, 4),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Grab', 'Ví điện tử', 0, false, 5),
-	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Ví Tạm', 'Giữ Hộ', 0, true, 6),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Tiền mặt', 'Tiền mặt', 0, false, 7);
+	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Ví Tạm', 'Giữ Hộ', 0, true, 6);
 
 
 --
@@ -222,57 +216,6 @@ INSERT INTO "public"."accounts" ("user_id", "name", "type", "open_bal", "skip", 
 --
 
 INSERT INTO "public"."categories" ("user_id", "t", "p", "c", "seq") OVERRIDING SYSTEM VALUE VALUES
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Trả nợ', 'Trả nợ', 1),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Lương', 'Lương Mindx', 2),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Lương', 'Gia Đình', 3),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Nhà cửa', 'Thuê nhà', 4),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Ăn uống', 'Drink', 5),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Ăn uống', 'Ăn trưa', 6),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Ăn uống', 'Ăn tối', 7),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Lương', 'Grab', 8),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Đi lại', 'Xăng xe', 9),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Mua sắm', 'Shopee', 10),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Đi lại', 'Gửi xe', 11),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Ăn uống', 'Ăn vặt', 12),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Mua sắm', 'Đồ điện tử, công nghệ', 13),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Thu khác', 'Thu khác', 14),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Đi lại', 'Taxi/Grab/xe buýt', 15),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Sức khỏe', 'Hair', 16),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Mua sắm', 'Tạp Hóa', 17),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Sức khỏe', 'Pharmacity', 18),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Mua sắm', 'Đi chợ/siêu thị', 19),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Mua sắm', 'Vé số', 20),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Lương', 'Tip Grab', 21),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Ăn uống', 'Ăn sáng', 22),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Mua sắm', 'Tiktok', 23),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Đầu tư & lãi', 'Tiền Lãi', 24),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Ăn uống', 'Ăn khuya', 25),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Cân Đối', 'Điều Chỉnh Số Dư', 26),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Cân Đối', 'Điều Chỉnh Số Dư', 27),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Đi lại', 'Sữa Xe', 28),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Giải trí', 'Xem Phim', 29),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Giải trí', 'Khác', 30),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Giải trí', 'Du lịch', 31),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Hiếu hỉ', 'Sinh Nhật', 32),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Hiếu hỉ', 'Hiếu Hỉ', 33),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Hiếu hỉ', 'PS', 34),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Học tập', 'Học phí', 35),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Khác', 'Chi khác', 36),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Liên lạc', 'Card ĐT', 37),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Liên lạc', 'CCIC', 38),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Liên lạc', 'iCloud', 39),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Mua sắm', 'Shop', 40),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Nhà cửa', 'Internet, truyền hình', 41),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Nhà cửa', 'Nước', 42),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Nhà cửa', 'Gas', 43),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Nhà cửa', 'Sửa chữa nhà cửa', 44),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Nhà cửa', 'Điện', 45),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Nhà cửa', 'Đồ dùng gia đình', 46),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Quà tặng', 'Được cho, tặng', 47),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Sức khỏe', 'Khám bệnh', 48),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Sức khỏe', 'Thể thao', 49),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Thu', 'Thưởng', 'Thưởng, hoa hồng', 50),
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'Chi', 'Tiết Kiệm', 'Tiết Kiệm', 51),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Chi', 'Trả nợ', 'Trả nợ', 52),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Thu', 'Lương', 'Lương Mindx', 53),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Thu', 'Lương', 'Gia Đình', 54),
@@ -323,58 +266,7 @@ INSERT INTO "public"."categories" ("user_id", "t", "p", "c", "seq") OVERRIDING S
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Chi', 'Sức khỏe', 'Khám bệnh', 99),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Chi', 'Sức khỏe', 'Thể thao', 100),
 	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Thu', 'Thưởng', 'Thưởng, hoa hồng', 101),
-	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Chi', 'Tiết Kiệm', 'Tiết Kiệm', 102),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Trả nợ', 'Trả nợ', 103),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Lương', 'Lương Mindx', 104),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Lương', 'Gia Đình', 105),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Nhà cửa', 'Thuê nhà', 106),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Ăn uống', 'Drink', 107),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Ăn uống', 'Ăn trưa', 108),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Ăn uống', 'Ăn tối', 109),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Lương', 'Grab', 110),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Đi lại', 'Xăng xe', 111),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Mua sắm', 'Shopee', 112),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Đi lại', 'Gửi xe', 113),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Ăn uống', 'Ăn vặt', 114),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Mua sắm', 'Đồ điện tử, công nghệ', 115),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Thu khác', 'Thu khác', 116),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Đi lại', 'Taxi/Grab/xe buýt', 117),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Sức khỏe', 'Hair', 118),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Mua sắm', 'Tạp Hóa', 119),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Sức khỏe', 'Pharmacity', 120),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Mua sắm', 'Đi chợ/siêu thị', 121),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Mua sắm', 'Vé số', 122),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Lương', 'Tip Grab', 123),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Ăn uống', 'Ăn sáng', 124),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Mua sắm', 'Tiktok', 125),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Đầu tư & lãi', 'Tiền Lãi', 126),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Ăn uống', 'Ăn khuya', 127),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Cân Đối', 'Điều Chỉnh Số Dư', 128),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Cân Đối', 'Điều Chỉnh Số Dư', 129),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Đi lại', 'Sữa Xe', 130),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Giải trí', 'Xem Phim', 131),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Giải trí', 'Khác', 132),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Giải trí', 'Du lịch', 133),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Hiếu hỉ', 'Sinh Nhật', 134),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Hiếu hỉ', 'Hiếu Hỉ', 135),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Hiếu hỉ', 'PS', 136),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Học tập', 'Học phí', 137),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Khác', 'Chi khác', 138),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Liên lạc', 'Card ĐT', 139),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Liên lạc', 'CCIC', 140),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Liên lạc', 'iCloud', 141),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Mua sắm', 'Shop', 142),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Nhà cửa', 'Internet, truyền hình', 143),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Nhà cửa', 'Nước', 144),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Nhà cửa', 'Gas', 145),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Nhà cửa', 'Sửa chữa nhà cửa', 146),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Nhà cửa', 'Điện', 147),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Nhà cửa', 'Đồ dùng gia đình', 148),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Quà tặng', 'Được cho, tặng', 149),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Sức khỏe', 'Khám bệnh', 150),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Sức khỏe', 'Thể thao', 151),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Thu', 'Thưởng', 'Thưởng, hoa hồng', 152),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 'Chi', 'Tiết Kiệm', 'Tiết Kiệm', 153);
+	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 'Chi', 'Tiết Kiệm', 'Tiết Kiệm', 102);
 
 
 --
@@ -407,18 +299,14 @@ INSERT INTO "public"."login_events" ("id", "user_id", "ok", "method", "ip", "dev
 	(2, NULL, true, 'Đăng ký', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 02:59:24.191231+00', false),
 	(4, NULL, true, 'Đăng ký', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 03:08:27.639345+00', false),
 	(5, NULL, true, 'Đăng ký', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 03:08:52.63945+00', false),
-	(6, '219992a8-2ab1-4686-9a26-e447ee0ed06b', true, 'Tạo tài khoản', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 03:08:55.189046+00', false),
 	(7, '3b1c55f6-e33f-44a8-82f6-31de14b41727', true, 'Mật khẩu', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 04:02:24.257678+00', false),
-	(8, NULL, true, 'Đăng ký', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 04:24:12.971309+00', false),
-	(9, '33c0ddfe-a633-48ff-a76f-58f5924a053f', true, 'Tạo tài khoản', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 04:24:15.687529+00', false);
+	(8, NULL, true, 'Đăng ký', '171.239.164.227', 'Chrome · Windows', false, '2026-12-07 04:24:12.971309+00', false);
 
 
 --
 -- Data for Name: passkeys; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-INSERT INTO "public"."passkeys" ("user_id", "cred_id", "public_key", "alg", "counter", "name", "created_at", "last_used") VALUES
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 'BNX2rCBG1TfIy_JzboVQ4n3JW_mfFFiLFrVDTgQ50QI', 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEL3o3bGCpHsgr0Z2noRLhTcSULJyDmgcMRAWsI541X55V-GZUqfCKsByNvwImlydGdYaTqPevHhfUzVFYD6uX4A', -7, 0, 'Chrome · Windows', '2026-12-07 03:54:27.152052+00', NULL);
 
 
 --
@@ -432,9 +320,7 @@ INSERT INTO "public"."passkeys" ("user_id", "cred_id", "public_key", "alg", "cou
 --
 
 INSERT INTO "public"."profiles" ("user_id", "rev", "sess", "created_at", "is_admin", "revoked_at", "display_name") VALUES
-	('219992a8-2ab1-4686-9a26-e447ee0ed06b', 2, NULL, '2026-12-07 03:08:54.387561+00', false, 0, 'kiethtt'),
-	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 2, NULL, '2026-12-06 14:46:39.723495+00', true, 0, 'Huỳnh Trần Tuấn Kiệt'),
-	('33c0ddfe-a633-48ff-a76f-58f5924a053f', 2, NULL, '2026-12-07 04:24:14.831926+00', false, 0, 'kiethtt01');
+	('3b1c55f6-e33f-44a8-82f6-31de14b41727', 2, NULL, '2026-12-06 14:46:39.723495+00', true, 0, 'Huỳnh Trần Tuấn Kiệt');
 
 
 --
@@ -1062,27 +948,6 @@ https://drive.google.com/file/d/1rfXqAsp2xiiR5dXD1LKCftBUSggUoSBo/view', '2026-1
 -- Data for Name: webauthn_challenges; Type: TABLE DATA; Schema: public; Owner: postgres
 --
 
-INSERT INTO "public"."webauthn_challenges" ("challenge", "user_id", "kind", "expires_at") VALUES
-	('sntE_p3eJ6HWupOlhLeJSB7nQBsCeVo8QvATyrUldu4', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:15.662661+00'),
-	('YSQAMKd3fPa_Fj0SOTynDThEWO0l9HDtkupgQX6P1oM', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:15.948941+00'),
-	('jEc_VayjZ3jS09KKbupLW3Nz6TWf6CnG4Il9smsLTIo', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:15.963076+00'),
-	('8zr60Hbmq-Cqarx_mhi_5T9-oC2Aqi5vHxzmV1_gKqk', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:16.341019+00'),
-	('xQ33JmHXBhfTyEiB_81OSU4gOl9GFATb1StqyEQHCw0', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:16.349622+00'),
-	('MxvicsS5GjY0vu8QFWc26hcCNU53xW1rh25iyNkCkfY', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:16.493583+00'),
-	('2AqkLcVvihTszqqzVSsevzEq1b3Hl886Vjun8_QIFtY', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:16.49442+00'),
-	('RxEhXiWW82LtNyjYlcSWINXdqcz1hJRq_2xCNpIgBKs', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:16.614201+00'),
-	('RcFiryva_8388Gh7rlhCburkrNRH4kOSHet9tR8u7Qg', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:16.626725+00'),
-	('grBzHXIssRi2q1mC2yLYFtGD7Q293_RilKmEmc8rU5w', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:16.883083+00'),
-	('5-68shIAtNBJ99zDvb0mW0oqLekuYfP1NlKxocDiuOM', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:17.226435+00'),
-	('T2gkwfwg0z0IZ5GlgLjwfZZ2BuyNwy2Vqpx0fhN6stw', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:17.265755+00'),
-	('VRBPkzbeM6slI84KAw65CxQRH62Bx7QD2WLroZcbu-s', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:17.592579+00'),
-	('m0hLjgpoWlBz-G6AcKfqfuTNEaBMniXI4IG8fAQ7QNo', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:17.806884+00'),
-	('TD9Pf2R7MqwJi5Orqlk9dJhUdZAk9pCSVX8H5YO7gck', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:17.899325+00'),
-	('ygnL12keKU17c2eAowTp4Htjlbr8OMWtRtczBeNy8jI', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:18.12058+00'),
-	('0zJOnyUyMN0_HRPsfQjpFJ_pX4myeadBrLkef2nEFug', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:18.1462+00'),
-	('zvXcxskMt_tB8ymriO5jeBwps0tnzZT6FoLERoYVYQg', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:18.65857+00'),
-	('DblbPN9TLLj-is1qs3eFz7qtZXmwfzXTaudJMYMaPxw', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:18.663406+00'),
-	('7OCjwjbo7rBPgSQJkJUJnJD2A8GwlRR1bCRZ5AqSU0s', '219992a8-2ab1-4686-9a26-e447ee0ed06b', 'reg', '2026-12-07 03:56:18.921066+00');
 
 
 --
@@ -1195,6 +1060,6 @@ SELECT pg_catalog.setval('"public"."trash_seq_seq"', 1, false);
 -- PostgreSQL database dump complete
 --
 
--- \unrestrict Sr3iIv8fSsFcHLxsWn9ybIfwffFILF84tLOQfZZuaUxdwLmN3uQpnfPAFtzQaTx
+-- \unrestrict KPzPbatxh2qaV1jhKfVLGQhlAQWiIbhDg18a3woDudWFwRbfDHwA2vV0W40zEGb
 
 RESET ALL;

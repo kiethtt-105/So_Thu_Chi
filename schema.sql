@@ -359,6 +359,51 @@ end $$;
 ALTER FUNCTION "public"."stc_on_user_created"() OWNER TO "postgres";
 
 
+CREATE OR REPLACE FUNCTION "public"."stc_reset_cancel"("p_uid" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  update public.password_resets
+     set code_hash = '', sent_at = now() - interval '61 seconds', sends = greatest(sends - 1, 0)
+   where user_id = p_uid;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_reset_cancel"("p_uid" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_reset_check"("p_uid" "uuid", "p_hash" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare r public.password_resets%rowtype;
+begin
+  select * into r from public.password_resets where user_id = p_uid for update;
+  if not found or r.code_hash = '' or r.expires_at <= now() or r.attempts >= 5 then return false; end if;
+  if r.code_hash <> p_hash then
+    update public.password_resets set attempts = attempts + 1 where user_id = p_uid;
+    return false;
+  end if;
+  return true;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_reset_check"("p_uid" "uuid", "p_hash" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_reset_done"("p_uid" "uuid") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  update public.password_resets set code_hash = '' where user_id = p_uid;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_reset_done"("p_uid" "uuid") OWNER TO "postgres";
+
+
 CREATE OR REPLACE FUNCTION "public"."stc_reset_issue"("p_uid" "uuid", "p_hash" "text") RETURNS boolean
     LANGUAGE "plpgsql" SECURITY DEFINER
     SET "search_path" TO 'public'
@@ -504,6 +549,51 @@ end $$;
 
 
 ALTER FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_signup_cancel"("p_email" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  update public.signup_codes
+     set code_hash = '', sent_at = now() - interval '61 seconds', sends = greatest(sends - 1, 0)
+   where email = p_email;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_signup_cancel"("p_email" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_signup_check"("p_email" "text", "p_hash" "text") RETURNS boolean
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+declare r public.signup_codes%rowtype;
+begin
+  select * into r from public.signup_codes where email = p_email for update;
+  if not found or r.code_hash = '' or r.expires_at <= now() or r.attempts >= 5 then return false; end if;
+  if r.code_hash <> p_hash then
+    update public.signup_codes set attempts = attempts + 1 where email = p_email;
+    return false;
+  end if;
+  return true;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_signup_check"("p_email" "text", "p_hash" "text") OWNER TO "postgres";
+
+
+CREATE OR REPLACE FUNCTION "public"."stc_signup_done"("p_email" "text") RETURNS "void"
+    LANGUAGE "plpgsql" SECURITY DEFINER
+    SET "search_path" TO 'public'
+    AS $$
+begin
+  update public.signup_codes set code_hash = '' where email = p_email;
+end $$;
+
+
+ALTER FUNCTION "public"."stc_signup_done"("p_email" "text") OWNER TO "postgres";
 
 
 CREATE OR REPLACE FUNCTION "public"."stc_signup_gate"("p_ip" "text", "p_per_ip" integer, "p_max_users" integer) RETURNS "text"
@@ -1629,6 +1719,21 @@ GRANT ALL ON FUNCTION "public"."stc_on_user_created"() TO "service_role";
 
 
 
+REVOKE ALL ON FUNCTION "public"."stc_reset_cancel"("p_uid" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_reset_cancel"("p_uid" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_reset_check"("p_uid" "uuid", "p_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_reset_check"("p_uid" "uuid", "p_hash" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_reset_done"("p_uid" "uuid") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_reset_done"("p_uid" "uuid") TO "service_role";
+
+
+
 REVOKE ALL ON FUNCTION "public"."stc_reset_issue"("p_uid" "uuid", "p_hash" "text") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_reset_issue"("p_uid" "uuid", "p_hash" "text") TO "service_role";
 
@@ -1646,6 +1751,21 @@ GRANT ALL ON FUNCTION "public"."stc_restore"("p_uid" "uuid", "p_at" "text", "p_k
 
 REVOKE ALL ON FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") FROM PUBLIC;
 GRANT ALL ON FUNCTION "public"."stc_seed_defaults"("p_uid" "uuid") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_signup_cancel"("p_email" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_signup_cancel"("p_email" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_signup_check"("p_email" "text", "p_hash" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_signup_check"("p_email" "text", "p_hash" "text") TO "service_role";
+
+
+
+REVOKE ALL ON FUNCTION "public"."stc_signup_done"("p_email" "text") FROM PUBLIC;
+GRANT ALL ON FUNCTION "public"."stc_signup_done"("p_email" "text") TO "service_role";
 
 
 
