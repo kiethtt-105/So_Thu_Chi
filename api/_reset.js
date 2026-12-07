@@ -62,7 +62,7 @@ async function reset(req, res, body) {
       const weak = /weak/i.test(String((e && (e.error_code || e.msg || e.message)) || ''));
       return send(200, { ok: false, err: weak ? 'Mật khẩu quá yếu, hãy chọn mật khẩu dài và khó đoán hơn' : 'Chưa đổi được mật khẩu, hãy thử lại' });
     }
-    await rest('POST', 'rpc/stc_reset_done', { p_uid: uid }).catch(() => { });
+    for (let i = 0; i < 2; i++) { try { await rest('POST', 'rpc/stc_reset_done', { p_uid: uid }); break; } catch (e) { if (i) console.error('reset_done:', e && e.message); } }   // vô hiệu mã, thử lại 1 lần
     const done = await Promise.all([
       auth.revokeAll(uid),
       auth.devKeep(uid, '-'),

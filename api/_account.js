@@ -49,6 +49,13 @@ module.exports = async (req, res) => {
         return send(200, { ok: true, challenge: c, rpId: site(req).id, allow: [] });
       }
       case 'authverify': {
+        {
+          const ip = ipOf(req), now = Date.now(), k = 'v|' + ip;
+          const q = rlMap.get(k) || { n: 0, exp: now + 300000 };
+          if (q.exp < now) { q.n = 0; q.exp = now + 300000; }
+          q.n++; rlMap.set(k, q);
+          if (q.n > 30) return send(429, { ok: false, err: 'Thử quá nhiều lần, hãy đợi vài phút' });
+        }
         const cid = String(cred.id || '');
         if (!cid || cid.length > 400) throw new UErr('Passkey không hợp lệ');
         const { hash, S: SI, ch } = readClient(req, r.clientDataJSON, 'webauthn.get');

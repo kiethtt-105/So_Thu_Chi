@@ -386,7 +386,7 @@ function site(req) {
 const newChallenge = () => b64(crypto.randomBytes(32));
 function readClient(req, cdB64, type) {
   const buf = unb(cdB64), S = site(req), cd = parse(buf.toString('utf8'));
-  if (!cd || cd.type !== type || cd.origin !== S.origin || typeof cd.challenge !== 'string' || cd.challenge.length > 100) throw new UErr('Dữ liệu xác thực không hợp lệ');
+  if (!cd || cd.type !== type || cd.origin !== S.origin || cd.crossOrigin === true || typeof cd.challenge !== 'string' || cd.challenge.length > 100) throw new UErr('Dữ liệu xác thực không hợp lệ');
   return { hash: sha(buf), S, ch: cd.challenge };
 }
 function pubKey(spki) { return crypto.createPublicKey({ key: spki, format: 'der', type: 'spki' }); }
