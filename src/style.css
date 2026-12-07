@@ -1524,3 +1524,8 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 #cf .box input{display:block;width:100%;margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-family:inherit}#cf .box input:focus{outline:none;border-color:var(--acc)}
 #login .lnk[hidden]{display:none}
 #cf .msg.er{color:var(--dc)}
+
+/* Bản quyền */
+.cpr{display:block;margin-top:18px;text-align:center;font-size:11px;letter-spacing:.02em;color:var(--mut);opacity:.8}
+#sd .cpr{margin:auto 0 8px;padding:0 12px}
+html.sbc #sd .cpr{display:none}
