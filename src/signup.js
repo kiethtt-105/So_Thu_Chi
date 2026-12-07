@@ -1,21 +1,24 @@
-// signup.js — màn đăng ký tài khoản mới. Dùng chung các hàm của app.js (STORE, afterAuth, toast...).
 (function () {
   const $ = s => document.querySelector(s), login = $('#login'), sf = $('#sf');
   if (!login || !sf) return;
-  // Ô nhập mã xác minh: chỉ hiện sau khi máy chủ đã gửi mã về email
   $('#serr').insertAdjacentHTML('beforebegin', '<input id="su_code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Mã 8 số trong email" aria-label="Mã xác minh" hidden>');
   const codeBox = $('#su_code');
-  const needCode = on => { codeBox.hidden = !on; if (!on) codeBox.value = ''; $('#sb').textContent = on ? 'Xác minh và tạo tài khoản' : 'Gửi mã xác minh'; };
+  $('#tosi').insertAdjacentHTML('beforebegin', '<button type="button" class="lnk" id="su_rs" hidden></button>');
+  const rs = $('#su_rs');
+  let cd = 0, timer = 0;
+  const paint = () => { rs.disabled = cd > 0; rs.textContent = cd > 0 ? 'Gửi lại mã (' + cd + ')' : 'Gửi lại mã'; };
+  const stopCd = () => { clearInterval(timer); cd = 0; paint(); };
+  const startCd = () => { clearInterval(timer); cd = 62; paint(); timer = setInterval(() => { cd--; paint(); if (cd <= 0) clearInterval(timer); }, 1000); };
+  const needCode = on => { codeBox.hidden = !on; rs.hidden = !on; if (!on) { codeBox.value = ''; stopCd(); } $('#sb').textContent = on ? 'Xác minh và tạo tài khoản' : 'Gửi mã xác minh'; };
   needCode(false);
-  $('#se').addEventListener('input', () => needCode(false));   // đổi email thì phải lấy mã mới
+  $('#se').addEventListener('input', () => needCode(false));
   const show = on => { needCode(false); login.classList.toggle('su', on); const e = $('#serr'); if (e) e.textContent = ''; const f = on ? $('#sn') : $('#em'); if (f) f.focus(); };
   document.addEventListener('click', e => {
     if (e.target.closest('#tosu')) { e.preventDefault(); show(true); }
     else if (e.target.closest('#tosi')) { e.preventDefault(); show(false); }
   });
   let busy = false;
-  sf.onsubmit = async ev => {
-    ev.preventDefault();
+  const submit = async resend => {
     if (busy) return;
     const er = $('#serr'), name = $('#sn').value.trim(), email = $('#se').value.trim(), pw = $('#sp').value, pw2 = $('#sp2').value;
     er.textContent = '';
@@ -23,10 +26,10 @@
     if (pw.length < 8) { er.textContent = 'Mật khẩu cần ít nhất 8 ký tự'; return; }
     if (pw !== pw2) { er.textContent = 'Hai mật khẩu chưa giống nhau'; return; }
     if (!STORE) { er.textContent = 'Thiếu file config.js'; return; }
-    const code = codeBox.hidden ? '' : codeBox.value.trim();
-    if (!codeBox.hidden && !/^\d{8}$/.test(code)) { er.textContent = 'Nhập mã 8 số trong email'; return; }
+    const code = resend || codeBox.hidden ? '' : codeBox.value.trim();
+    if (!resend && !codeBox.hidden && !/^\d{8}$/.test(code)) { er.textContent = 'Nhập mã 8 số trong email'; return; }
     busy = true;
-    const b = $('#sb'); b.disabled = true; b.textContent = code ? 'Đang tạo tài khoản…' : 'Đang gửi mã…';
+    const b = $('#sb'); b.disabled = true; rs.disabled = true; b.textContent = code ? 'Đang tạo tài khoản…' : 'Đang gửi mã…';
     try {
       const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ signup: 1, name, email, password: pw, code, website: $('#sw').value }) });
       let j; try { j = await r.json(); } catch (e) { j = { ok: false, err: 'Máy chủ trả lỗi ' + r.status }; }
@@ -36,13 +39,15 @@
         return;
       }
       needCode(!!j.needCode || (!!code && !!j.net));
+      if (j.needCode && j.msg) startCd();
       if (j.needCode && !code) codeBox.focus();
       er.textContent = j.err || j.msg || 'Không đăng ký được';
     } catch (e) { er.textContent = 'Không kết nối được máy chủ'; }
-    finally { busy = false; b.disabled = false; needCode(!codeBox.hidden); }
+    finally { busy = false; b.disabled = false; needCode(!codeBox.hidden); paint(); }
   };
+  sf.onsubmit = ev => { ev.preventDefault(); submit(false); };
+  rs.onclick = () => submit(true);
 
-  // ===== Đăng nhập vào sổ rồi mà chưa có ví nào (vừa đăng ký, hoặc xóa hết) => chặn màn hình cho tới khi tạo ít nhất 1 ví =====
   let gate = null, madeAt = 0;
   const OPT = ['Tiền mặt', 'Ngân hàng', 'Thẻ tín dụng', 'Ví điện tử', 'Tiết kiệm'];
   function walletGate() {

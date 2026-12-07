@@ -1522,3 +1522,4 @@ html.pkm #login .pwf,html.pkm #login #lb,html.pkm #login #lerr{display:none}
 #login #pr_rf p{margin:0 0 18px;color:var(--mut);font:500 15px/1.4 var(--fb)}
 #pr_rf #pr_rerr{min-height:20px;margin:0 0 4px;color:var(--ink);font:600 14px/1.4 var(--fb)}
 #cf .box input{display:block;width:100%;margin-top:14px;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font-family:inherit}#cf .box input:focus{outline:none;border-color:var(--acc)}
+#login .lnk[hidden]{display:none}

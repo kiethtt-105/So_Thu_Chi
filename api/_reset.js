@@ -1,7 +1,3 @@
-// Quên mật khẩu: backend tự tạo mã, tự gửi email, rồi đổi mật khẩu bằng Admin API. Không dùng email của Supabase.
-//  { forgot: 1, email }                 -> gửi mã 8 số (hạn 15 phút)
-//  { reset: 1, email, code, password }  -> đúng mã thì đổi mật khẩu, đăng xuất mọi nơi, xóa thiết bị tin cậy và passkey
-// Cần chạy patch_password_reset.sql. Mã chỉ lưu dạng HMAC; giới hạn gửi / thử sai nằm trong hàm Postgres.
 const crypto = require('crypto');
 const auth = require('./_lib');
 const { sendMail, mailReady } = require('./_mail');
@@ -10,7 +6,7 @@ const { env, rest, sb, clientIp } = auth;
 const SENT = 'Nếu email có tài khoản, mã đặt lại đã được gửi. Kiểm tra cả mục Spam.';
 const codeHash = (uid, code) => crypto.createHmac('sha256', 'stc-reset|' + env('APP_KEY')).update(uid + '|' + code).digest('base64url');
 
-const mem = new Map();   // chặn nhanh theo IP (trong bộ nhớ instance)
+const mem = new Map();
 function tooMany(key, max) {
   const now = Date.now();
   for (const [k, v] of mem) if (v.exp < now) mem.delete(k);
@@ -39,7 +35,7 @@ async function forgot(req, res, body) {
     if (uid) {
       const code = String(crypto.randomInt(0, 1e8)).padStart(8, '0');
       if (await rest('POST', 'rpc/stc_reset_issue', { p_uid: uid, p_hash: codeHash(uid, code) }) === true)
-        await sendMail(email, 'Mã đặt lại mật khẩu Sổ Thu Chi', 'Mã đặt lại mật khẩu của bạn: ' + code + '\n\nMã có hạn 15 phút và chỉ dùng được một lần.\nNếu bạn không yêu cầu, hãy bỏ qua email này.');
+        await sendMail(email, 'Mã đặt lại mật khẩu Sổ Thu Chi', 'Mã đặt lại mật khẩu của bạn: ' + code + '\n\nMã có hạn 15 phút và chỉ dùng được một lần.\nNếu bạn không yêu cầu, hãy bỏ qua email này.').catch(async e => { await rest('POST', 'rpc/stc_reset_cancel', { p_uid: uid }).catch(() => { }); throw e; });
     }
   } catch (e) {
     console.error('forgot:', e && e.message);
@@ -54,14 +50,19 @@ async function reset(req, res, body) {
   const email = readEmail(body), code = String(body.code || '').replace(/\s+/g, ''), pw = String(body.password || '');
   const BAD = 'Mã không đúng hoặc đã hết hạn';
   if (!email || !/^\d{8}$/.test(code)) return send(200, { ok: false, err: BAD });
-  if (pw.length < 8 || pw.length > 200) return send(200, { ok: false, err: 'Mật khẩu cần từ 8 đến 200 ký tự' });
+  if (pw.length < 8 || Buffer.byteLength(pw, 'utf8') > 72) return send(200, { ok: false, err: 'Mật khẩu cần từ 8 đến 72 ký tự' });
   if (tooMany('r|' + clientIp(req), 10)) return send(429, { ok: false, err: 'Thử quá nhiều lần, hãy đợi vài phút' });
   try {
     const uid = await activeUid(email);
-    if (!uid || await rest('POST', 'rpc/stc_reset_use', { p_uid: uid, p_hash: codeHash(uid, code) }) !== true) return send(200, { ok: false, err: BAD });
+    if (!uid || await rest('POST', 'rpc/stc_reset_check', { p_uid: uid, p_hash: codeHash(uid, code) }) !== true) return send(200, { ok: false, err: BAD });
     const r = await sb('/auth/v1/admin/users/' + uid, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) }, 12000);
-    if (!r.ok) return send(200, { ok: false, err: 'Chưa đổi được mật khẩu (có thể mật khẩu quá yếu). Hãy yêu cầu mã mới.' });
-    // Người lạ có thể đang giữ phiên, thiết bị tin cậy hoặc passkey đã thêm: thu hồi hết
+    if (!r.ok) {
+      let e = null;
+      try { e = await r.json(); } catch (x) { }
+      const weak = /weak/i.test(String((e && (e.error_code || e.msg || e.message)) || ''));
+      return send(200, { ok: false, err: weak ? 'Mật khẩu quá yếu, hãy chọn mật khẩu dài và khó đoán hơn' : 'Chưa đổi được mật khẩu, hãy thử lại' });
+    }
+    await rest('POST', 'rpc/stc_reset_done', { p_uid: uid }).catch(() => { });
     const done = await Promise.all([
       auth.revokeAll(uid),
       auth.devKeep(uid, '-'),

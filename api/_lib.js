@@ -457,7 +457,7 @@ async function doSignup(req, res, body) {
   const email = String(body.email || '').trim().toLowerCase(), pw = String(body.password || ''), name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
   if (!email || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(200, { ok: false, err: 'Email không hợp lệ' });
   if (pw.length < 8) return send(200, { ok: false, err: 'Mật khẩu cần ít nhất 8 ký tự' });
-  if (pw.length > 200) return send(200, { ok: false, err: 'Mật khẩu quá dài (tối đa 200 ký tự)' });
+  if (Buffer.byteLength(pw, 'utf8') > 72) return send(200, { ok: false, err: 'Mật khẩu quá dài (tối đa 72 ký tự)' });
   const ip = clientIp(req), now = Date.now();
   for (const [k, v] of memSign) if (v.exp < now) memSign.delete(k);
   const q = memSign.get(ip) || { n: 0, exp: now + 3600e3 };
@@ -476,10 +476,10 @@ async function doSignup(req, res, body) {
       if (await uidByEmail(email)) return send(200, { ok: false, err: 'Email này đã có tài khoản, hãy đăng nhập' });
       const c = String(crypto.randomInt(0, 1e8)).padStart(8, '0');
       if (await rest('POST', 'rpc/stc_signup_issue', { p_email: email, p_hash: codeHash(c) }) !== true) return send(200, { ok: false, needCode: true, err: 'Mã vừa được gửi hoặc đã gửi quá nhiều lần, hãy kiểm tra email hay đợi một lúc' });
-      await sendMail(email, 'Mã xác minh Sổ Thu Chi', 'Mã xác minh đăng ký của bạn: ' + c + '\n\nMã có hạn 15 phút.\nNếu bạn không đăng ký, hãy bỏ qua email này.');
+      await sendMail(email, 'Mã xác minh Sổ Thu Chi', 'Mã xác minh đăng ký của bạn: ' + c + '\n\nMã có hạn 15 phút.\nNếu bạn không đăng ký, hãy bỏ qua email này.').catch(async e => { await rest('POST', 'rpc/stc_signup_cancel', { p_email: email }).catch(() => { }); throw e; });
       return send(200, { ok: false, needCode: true, msg: 'Đã gửi mã 8 số tới ' + email + '. Kiểm tra cả mục Spam.' });
     }
-    if (!/^\d{8}$/.test(code) || await rest('POST', 'rpc/stc_signup_use', { p_email: email, p_hash: codeHash(code) }) !== true) return send(200, { ok: false, needCode: true, err: 'Mã không đúng hoặc đã hết hạn' });
+    if (!/^\d{8}$/.test(code) || await rest('POST', 'rpc/stc_signup_check', { p_email: email, p_hash: codeHash(code) }) !== true) return send(200, { ok: false, needCode: true, err: 'Mã không đúng hoặc đã hết hạn' });
   } catch (e) {
     console.error('signup:', e && e.message);
     return send(200, { ok: false, net: true, err: 'Chưa xác minh được email, hãy thử lại sau' });
@@ -493,10 +493,11 @@ async function doSignup(req, res, body) {
   if (!r.ok || !j || !j.id) {
     const msg = String((j && (j.msg || j.message || j.error_description)) || ''), code = String((j && j.error_code) || '');
     if (r.status === 422 && (/exist|already|registered/i.test(code + ' ' + msg))) return send(200, { ok: false, err: 'Email này đã có tài khoản, hãy đăng nhập' });
-    if (/weak|password/i.test(code + ' ' + msg)) return send(200, { ok: false, err: 'Mật khẩu quá yếu, hãy chọn mật khẩu dài và khó đoán hơn' });
-    return send(200, { ok: false, err: 'Chưa tạo được tài khoản, hãy thử lại sau' });
+    if (/weak|password/i.test(code + ' ' + msg)) return send(200, { ok: false, needCode: true, err: 'Mật khẩu quá yếu, hãy chọn mật khẩu dài và khó đoán hơn' });
+    return send(200, { ok: false, needCode: true, err: 'Chưa tạo được tài khoản, hãy thử lại sau' });
   }
   const uid = String(j.id);
+  await rest('POST', 'rpc/stc_signup_done', { p_email: email }).catch(() => { });
   try { await rest('POST', 'profiles?on_conflict=user_id', [{ user_id: uid, display_name: display }], 'resolution=merge-duplicates,return=minimal'); } catch (e) { }
   await logLogin(req, 'Tạo tài khoản', true, false, uid);
   res.setHeader('Set-Cookie', cookie('-', 0, uid));
