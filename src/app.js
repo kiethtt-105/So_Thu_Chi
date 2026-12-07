@@ -393,41 +393,64 @@ function ask(title, msg, o) {
     _askQ = p.catch(() => { });
     return p;
 }
-function askPw(title, o) {
+function askFields(title, fields, o) {
     o = o || {};
     const run = () => new Promise(res => {
-        const c = $('#cf'), prev = document.activeElement, bt = c.querySelector('.bt'), inp = document.createElement('input');
-        inp.type = 'password'; inp.id = 'cfp'; inp.autocomplete = 'current-password'; inp.maxLength = 200; inp.placeholder = 'Mật khẩu'; inp.setAttribute('aria-label', 'Mật khẩu');
-        bt.parentNode.insertBefore(inp, bt);
+        const c = $('#cf'), prev = document.activeElement, bt = c.querySelector('.bt'), msg = $('#cfm'), ins = fields.map((f, i) => {
+            const inp = document.createElement('input');
+            inp.type = 'password'; inp.autocomplete = f.ac || 'current-password'; inp.maxLength = 200; inp.placeholder = f.ph; inp.setAttribute('aria-label', f.ph);
+            bt.parentNode.insertBefore(inp, bt);
+            return inp;
+        }), list = ins.concat([$('#cfn'), $('#cfo')]);
+        let busy = false;
         $('#cft').textContent = title;
-        $('#cfm').textContent = '';
+        msg.textContent = '';
+        msg.classList.remove('er');
         $('#cfi').textContent = o.icon || '🔑';
         $('#cfo').textContent = o.ok || 'Xác nhận';
         $('#cfn').textContent = 'Hủy';
         c.classList.remove('danger');
         c.classList.add('open');
-        inp.focus();
-        const list = [inp, $('#cfn'), $('#cfo')];
-        const submit = () => { if (!inp.value) { inp.focus(); return; } done(inp.value); };
+        ins[0].focus();
         const done = v => {
             c.classList.remove('open'); $('#cfo').onclick = $('#cfn').onclick = c.onclick = null; document.removeEventListener('keydown', kd, true);
-            inp.value = ''; inp.remove();
+            msg.classList.remove('er'); msg.textContent = '';
+            ins.forEach(x => { x.value = ''; x.remove(); });
             try { if (prev && prev.isConnected && prev !== document.body && prev.focus) prev.focus({ preventScroll: true }); } catch (e) { }
             res(v);
+        }, submit = async () => {
+            if (busy) return;
+            const empty = ins.find(x => !x.value);
+            if (empty) { empty.focus(); return; }
+            const vals = ins.map(x => x.value);
+            if (!o.run) { done(vals); return; }
+            busy = true; $('#cfo').disabled = true; msg.classList.remove('er'); msg.textContent = '';
+            let err = '';
+            try { err = await o.run(vals); } catch (e) { err = 'Không thực hiện được, hãy thử lại'; }
+            busy = false; $('#cfo').disabled = false;
+            if (err) { msg.textContent = err; msg.classList.add('er'); (ins.find(x => !x.value) || ins[0]).focus(); return; }
+            done(vals);
         }, kd = e => {
-            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); }
-            else if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (document.activeElement === $('#cfn')) done(null); else submit(); }
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!busy) done(null); }
+            else if (e.key === 'Enter') {
+                e.preventDefault(); e.stopPropagation();
+                const a = document.activeElement, i = ins.indexOf(a);
+                if (a === $('#cfn')) { if (!busy) done(null); }
+                else if (i >= 0 && i < ins.length - 1) ins[i + 1].focus();
+                else submit();
+            }
             else if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); const i = list.indexOf(document.activeElement); list[(i + (e.shiftKey ? -1 : 1) + list.length) % list.length].focus(); }
         };
         $('#cfo').onclick = submit;
-        $('#cfn').onclick = () => done(null);
-        c.onclick = e => { if (e.target === c) done(null); };
+        $('#cfn').onclick = () => { if (!busy) done(null); };
+        c.onclick = e => { if (e.target === c && !busy) done(null); };
         document.addEventListener('keydown', kd, true);
     });
     const p = _askQ.then(run);
     _askQ = p.catch(() => { });
     return p;
 }
+const askPw = (title, o) => askFields(title, [{ ph: 'Mật khẩu', ac: 'current-password' }], o).then(v => v ? v[0] : null);
 let UNDO = null;
 const typing = () => { const a = document.activeElement; return !!(a && a.closest && a.closest('#v') && (/INPUT|SELECT|TEXTAREA/.test(a.tagName) || (a.tagName === 'BUTTON' && a.classList.contains('ddb')))) || !!document.querySelector('.ddm,.dpm'); };
 let inflight = false, fails = 0, skip = 0;
@@ -1240,6 +1263,7 @@ document.addEventListener('click', e => {
         case 'new': return openForm();
         case 'lock': return lock();
         case 'logoutall': return logoutAll();
+        case 'chpw': return changePw();
         case 'retry':
             S.err = '';
             render();
@@ -5415,8 +5439,37 @@ function secSection() {
 <div id="seccard"></div>
 <div id="trustcard"></div>
 <div class="menu"><label class="row sw"><span class="dot">🧹</span><span class="m"><b>Xóa bản lưu sổ trên máy này khi khóa</b><small>Giao dịch, tài khoản lưu để dùng offline sẽ bị xóa khi khóa sổ hoặc hết phiên, lần mở sau tải lại từ Supabase. Sổ nợ và cài đặt giữ nguyên. Nên bật trên máy dùng chung.</small></span><input type="checkbox" role="switch" id="wipeLock" ${localStorage.wipeLock === '1' ? 'checked' : ''}></label></div>
+<div class="menu"><div class="row"><span class="dot">🔐</span><span class="m"><b>Đổi mật khẩu</b></span><button type="button" class="btn" data-a="chpw">Đổi</button></div></div>
 <div class="menu"><div class="row"><span class="dot">🔒</span><span class="m"><b>Thu hồi đăng nhập trên máy khác</b><small>Giữ lại máy này. Các máy khác phải nhập lại mật khẩu và bị bỏ khỏi danh sách tin cậy.</small></span><button type="button" class="btn" data-a="logoutall">Thu hồi</button></div></div>
 <div id="histcard"></div>`;
+}
+
+async function changePw() {
+    const enc = new TextEncoder();
+    await askFields('Đổi mật khẩu', [
+        { ph: 'Mật khẩu hiện tại', ac: 'current-password' },
+        { ph: 'Mật khẩu mới (ít nhất 8 ký tự)', ac: 'new-password' },
+        { ph: 'Nhập lại mật khẩu mới', ac: 'new-password' }
+    ], {
+        icon: '🔐', ok: 'Đổi mật khẩu', run: async v => {
+            if (v[1].length < 8) return 'Mật khẩu mới cần ít nhất 8 ký tự';
+            if (enc.encode(v[1]).length > 72) return 'Mật khẩu mới quá dài (tối đa 72 ký tự)';
+            if (v[1] !== v[2]) return 'Hai mật khẩu mới chưa giống nhau';
+            if (v[1] === v[0]) return 'Mật khẩu mới phải khác mật khẩu hiện tại';
+            LOGOUT_ALL_AT = Date.now();
+            let j;
+            try {
+                const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ chpw: 1, cur: v[0], nw: v[1] }) });
+                j = await r.json();
+            } catch (e) { return 'Không kết nối được máy chủ'; }
+            LOGOUT_ALL_AT = Date.now();
+            if (j.auth) { lockExpired(); return 'Phiên đăng nhập đã hết hạn'; }
+            if (!j.ok) return j.err || 'Không đổi được mật khẩu';
+            toast(j.msg || 'Đã đổi mật khẩu');
+            secHistLoad();
+            return '';
+        }
+    });
 }
 
 async function logoutAll() {
