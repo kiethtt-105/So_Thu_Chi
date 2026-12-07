@@ -2,7 +2,13 @@
 (function () {
   const $ = s => document.querySelector(s), login = $('#login'), sf = $('#sf');
   if (!login || !sf) return;
-  const show = on => { login.classList.toggle('su', on); const e = $('#serr'); if (e) e.textContent = ''; const f = on ? $('#sn') : $('#em'); if (f) f.focus(); };
+  // Ô nhập mã xác minh: chỉ hiện sau khi máy chủ đã gửi mã về email
+  $('#serr').insertAdjacentHTML('beforebegin', '<input id="su_code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Mã 8 số trong email" aria-label="Mã xác minh" hidden>');
+  const codeBox = $('#su_code');
+  const needCode = on => { codeBox.hidden = !on; if (!on) codeBox.value = ''; $('#sb').textContent = on ? 'Xác minh và tạo tài khoản' : 'Gửi mã xác minh'; };
+  needCode(false);
+  $('#se').addEventListener('input', () => needCode(false));   // đổi email thì phải lấy mã mới
+  const show = on => { needCode(false); login.classList.toggle('su', on); const e = $('#serr'); if (e) e.textContent = ''; const f = on ? $('#sn') : $('#em'); if (f) f.focus(); };
   document.addEventListener('click', e => {
     if (e.target.closest('#tosu')) { e.preventDefault(); show(true); }
     else if (e.target.closest('#tosi')) { e.preventDefault(); show(false); }
@@ -17,19 +23,23 @@
     if (pw.length < 8) { er.textContent = 'Mật khẩu cần ít nhất 8 ký tự'; return; }
     if (pw !== pw2) { er.textContent = 'Hai mật khẩu chưa giống nhau'; return; }
     if (!STORE) { er.textContent = 'Thiếu file config.js'; return; }
+    const code = codeBox.hidden ? '' : codeBox.value.trim();
+    if (!codeBox.hidden && !/^\d{8}$/.test(code)) { er.textContent = 'Nhập mã 8 số trong email'; return; }
     busy = true;
-    const b = $('#sb'), t0 = b.textContent; b.disabled = true; b.textContent = 'Đang tạo tài khoản…';
+    const b = $('#sb'); b.disabled = true; b.textContent = code ? 'Đang tạo tài khoản…' : 'Đang gửi mã…';
     try {
-      const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ signup: 1, name, email, password: pw, website: $('#sw').value }) });
+      const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ signup: 1, name, email, password: pw, code, website: $('#sw').value }) });
       let j; try { j = await r.json(); } catch (e) { j = { ok: false, err: 'Máy chủ trả lỗi ' + r.status }; }
       if (j.ok) {
         afterAuth(j, () => { try { localStorage.em = email; localStorage.sess = Date.now(); localStorage.removeItem('trust'); localStorage.removeItem('did'); } catch (e) { } if (typeof touch === 'function') touch(); });
         $('#sp').value = $('#sp2').value = '';
         return;
       }
-      er.textContent = j.err || 'Không đăng ký được';
+      needCode(!!j.needCode || (!!code && !!j.net));
+      if (j.needCode && !code) codeBox.focus();
+      er.textContent = j.err || j.msg || 'Không đăng ký được';
     } catch (e) { er.textContent = 'Không kết nối được máy chủ'; }
-    finally { busy = false; b.disabled = false; b.textContent = t0; }
+    finally { busy = false; b.disabled = false; needCode(!codeBox.hidden); }
   };
 
   // ===== Đăng nhập vào sổ rồi mà chưa có ví nào (vừa đăng ký, hoặc xóa hết) => chặn màn hình cho tới khi tạo ít nhất 1 ví =====

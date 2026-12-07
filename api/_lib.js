@@ -480,7 +480,8 @@ async function doLogin(req, res, body) {
   return res.status(200).json({ ok: true, trusted, uid: v.uid, name: await userName(v.uid) });
 }
 
-// Đăng ký tự do: tạo tài khoản bằng Admin API (không cần xác nhận email) rồi đăng nhập luôn.
+// Đăng ký 2 bước: (1) chưa có code => gửi mã 8 số về email; (2) đúng mã => tạo tài khoản bằng Admin API (email đã xác minh) rồi đăng nhập luôn.
+// Cần chạy patch_signup_verify.sql và cấu hình SMTP_USER / SMTP_PASS.
 // Chống lạm dụng: ô ẩn (honeypot), tối đa SIGNUP_PER_IP_H lần thử / IP / giờ (mặc định 3), tối đa MAX_USERS người dùng (mặc định 200). Đóng hẳn đăng ký: SIGNUP=0 trên Vercel.
 // Nhớ TẮT "Allow new users to sign up" ở Supabase Auth, nếu không ai có anon key vẫn gọi thẳng /auth/v1/signup để né các giới hạn trên.
 const memSign = new Map();
@@ -496,14 +497,29 @@ async function doSignup(req, res, body) {
   for (const [k, v] of memSign) if (v.exp < now) memSign.delete(k);
   const q = memSign.get(ip) || { n: 0, exp: now + 3600e3 };
   q.n++; memSign.set(ip, q);
-  const perIp = num('SIGNUP_PER_IP_H', 3);
-  if (q.n > perIp * 3) return send(429, { ok: false, err: 'Đăng ký quá nhiều lần từ mạng này, hãy thử lại sau' });   // lớp chặn nhanh trong bộ nhớ; nguồn sự thật là hàm stc_signup_gate
-  let gate;
-  try { gate = await rest('POST', 'rpc/stc_signup_gate', { p_ip: ip, p_per_ip: perIp, p_max_users: num('MAX_USERS', 200) }); }
-  catch (e) { return send(200, { ok: false, net: true, err: dbErr(e) + (e && e.status ? ' (đã chạy patch_multiuser.sql chưa?)' : '') }); }
-  if (gate === 'full') return send(200, { ok: false, err: 'Hệ thống đã đủ số người dùng cho phép' });
-  if (gate !== 'ok') return send(429, { ok: false, err: 'Đăng ký quá nhiều lần từ mạng này, hãy thử lại sau 1 giờ' });
-  await logLogin(req, 'Đăng ký', true, false, null);   // ghi mỗi LẦN THỬ (kể cả thất bại) để giới hạn theo IP có tác dụng
+  const perIp = num('SIGNUP_PER_IP_H', 3), code = String(body.code || '').replace(/\s+/g, '');
+  if (q.n > perIp * 5) return send(429, { ok: false, err: 'Đăng ký quá nhiều lần từ mạng này, hãy thử lại sau' });   // lớp chặn nhanh trong bộ nhớ; nguồn sự thật là hàm stc_signup_gate
+  const { sendMail, mailReady } = require('./_mail');   // nạp tại chỗ để tránh require vòng
+  if (!mailReady()) return send(200, { ok: false, err: 'Máy chủ chưa cấu hình gửi email' });
+  const codeHash = c => crypto.createHmac('sha256', 'stc-signup|' + APP_KEY).update(email + '|' + c).digest('base64url');
+  try {
+    // Bước 2 chỉ kiểm tra tổng số người dùng: giới hạn theo IP đã tính ở bước gửi mã
+    const gate = await rest('POST', 'rpc/stc_signup_gate', { p_ip: ip, p_per_ip: code ? 1000000 : perIp, p_max_users: num('MAX_USERS', 200) });
+    if (gate === 'full') return send(200, { ok: false, err: 'Hệ thống đã đủ số người dùng cho phép' });
+    if (gate !== 'ok') return send(429, { ok: false, err: 'Đăng ký quá nhiều lần từ mạng này, hãy thử lại sau 1 giờ' });
+    if (!code) {
+      await logLogin(req, 'Đăng ký', true, false, null);   // ghi mỗi LẦN GỬI MÃ để giới hạn theo IP có tác dụng
+      if (await uidByEmail(email)) return send(200, { ok: false, err: 'Email này đã có tài khoản, hãy đăng nhập' });
+      const c = String(crypto.randomInt(0, 1e8)).padStart(8, '0');
+      if (await rest('POST', 'rpc/stc_signup_issue', { p_email: email, p_hash: codeHash(c) }) !== true) return send(200, { ok: false, needCode: true, err: 'Mã vừa được gửi hoặc đã gửi quá nhiều lần, hãy kiểm tra email hay đợi một lúc' });
+      await sendMail(email, 'Mã xác minh Sổ Thu Chi', 'Mã xác minh đăng ký của bạn: ' + c + '\n\nMã có hạn 15 phút.\nNếu bạn không đăng ký, hãy bỏ qua email này.');
+      return send(200, { ok: false, needCode: true, msg: 'Đã gửi mã 8 số tới ' + email + '. Kiểm tra cả mục Spam.' });
+    }
+    if (!/^\d{8}$/.test(code) || await rest('POST', 'rpc/stc_signup_use', { p_email: email, p_hash: codeHash(code) }) !== true) return send(200, { ok: false, needCode: true, err: 'Mã không đúng hoặc đã hết hạn' });
+  } catch (e) {
+    console.error('signup:', e && e.message);
+    return send(200, { ok: false, net: true, err: 'Chưa xác minh được email, hãy thử lại sau' });
+  }
   const display = name || email.split('@')[0];
   let r, j = null;
   try {
