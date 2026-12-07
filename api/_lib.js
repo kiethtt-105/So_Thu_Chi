@@ -1,16 +1,15 @@
 // _lib.js — toàn bộ phần dùng chung của /api, bản Supabase (thay Google Sheet / Apps Script / Kv.gs). Tên bắt đầu bằng "_" nên Vercel KHÔNG coi là API route.
-//  1. Cấu hình + gọi Supabase (REST, Storage, Auth)   2. Kho khóa-giá trị (bảng props, cfg): passkey, thiết bị tin cậy, lịch sử đăng nhập
-//  3. Cookie đăng nhập + thiết bị tin cậy   4. sync(): gọi hàm Postgres stc_sync   5. Ảnh đính kèm (Storage)   6. Kiểm tra giao dịch
+//  1. Cấu hình + gọi Supabase (REST, Storage, Auth)   2. Cài đặt đồng bộ (cfg), chống trùng Telegram
+//  3. Cookie đăng nhập + thiết bị tin cậy + lịch sử đăng nhập (mỗi người một dữ liệu riêng)   4. sync(): gọi hàm Postgres stc_sync   5. Ảnh đính kèm (Storage)   6. Kiểm tra giao dịch
 //  7. WebAuthn   8. Đăng nhập (email + mật khẩu của Supabase Auth)   9. Sao lưu (chỉ khi người dùng yêu cầu)
 // Không dùng thư viện ngoài: chỉ fetch tới Supabase.
 const crypto = require('crypto');
 
 // ===================== 1. CẤU HÌNH + GỌI SUPABASE =====================
 const env = k => String(process.env[k] || '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();   // bỏ dấu nháy / khoảng trắng thừa
-const APP_KEY = env('APP_KEY'), OWNER_ID = env('OWNER_ID');
+const APP_KEY = env('APP_KEY');
 const SB_URL = env('SUPABASE_URL').replace(/\/+$/, ''), SB_SVC = env('SUPABASE_SERVICE_ROLE_KEY'), SB_ANON = env('SUPABASE_ANON_KEY');
-// [SỬA 1] OWNER_ID bắt buộc: bảng props dùng chung toàn hệ thống, nếu không ghim chủ sổ thì ai tự đăng ký được trên Supabase Auth sẽ vào được app.
-const configured = () => !!(SB_URL && SB_SVC && APP_KEY && OWNER_ID);
+const configured = () => !!(SB_URL && SB_SVC && APP_KEY);   // nhiều người dùng: không ghim một chủ sổ nữa
 const num = (k, d) => Number(env(k)) > 0 ? Number(env(k)) : d;
 const UNT_H = num('APP_TTL_UNTRUSTED_H', 12), IDLE_H = num('APP_TTL_TRUSTED_H', 24), MAX_D = num('APP_TRUST_MAX_DAYS', 30);
 const FAIL_MAX = 5, FAIL_WIN = 900 * 1000;   // sai mật khẩu liên tiếp từ một IP: khóa 15 phút (đếm ở bảng props nên không bị reset khi Vercel khởi động lại)
@@ -34,16 +33,12 @@ async function rest(method, path, body, prefer, ms) {   // PostgREST: trả về
 }
 const netErr = e => e && e.name === 'AbortError' ? 'Supabase phản hồi quá chậm' : 'Không kết nối được Supabase';
 
-// ===================== 2. KHO KHÓA-GIÁ TRỊ (props, cfg) — thay Kv.gs =====================
-const propGet = async k => { const a = await rest('GET', 'props?select=v,t&k=eq.' + enc(k) + '&limit=1'); return a && a[0] || null; };
-const propList = prefix => rest('GET', 'props?select=k,v,t&k=like.' + enc(prefix + '*'));
-const propPut = (k, v, t) => rest('POST', 'props?on_conflict=k', [{ k, v: String(v), t: t || 0 }], 'resolution=merge-duplicates,return=minimal');
-const propDel = k => rest('DELETE', 'props?k=eq.' + enc(k), undefined, 'return=minimal');
-const jparse = s => { try { return JSON.parse(s); } catch (e) { return null; } };
-
-const KV_MAX_OK = 40, KV_MAX_FAIL = 15, DEV_MAX = 10, DEV_IDLE_MS = 30 * 86400000;
+// ===================== 2. CÀI ĐẶT ĐỒNG BỘ (cfg) + CHỐNG TRÙNG TELEGRAM =====================
+// Phần đăng nhập / thiết bị / passkey KHÔNG còn nằm ở bảng props dùng chung: mỗi thứ có bảng riêng theo user_id (xem patch_multiuser.sql).
+const DEV_MAX = 10, DEV_IDLE_MS = 30 * 86400000;
 const CFG_MAX = 400000;
 const CFG_KEYS = ['stcfg', 'stcx', 'tpl', 'goals', 'rvpref', 'lastAcc', 'snz', 'theme', 'sbc', 'fx', 'hidtabs', 'aicon'];   // phải khớp CS_KEYS trong app.js
+const dbErr = e => e && e.status ? 'Cơ sở dữ liệu: ' + e.message : netErr(e);
 
 // c = { get:true } hoặc { set:{ khóa:{ v, base } } }. Ghi khi: khóa chưa có, hoặc base khớp bản máy chủ, hoặc cùng nội dung; ngược lại báo xung đột để máy khách gộp 3 chiều.
 async function cfgSync(uid, c, write) {
@@ -67,113 +62,26 @@ async function cfgSync(uid, c, write) {
   return { cfg: cur, saved, conflict, bad, crev };
 }
 
-// Cùng giao diện với Kv.gs cũ: kv(op, extra) -> { ok, kv:1, ... }. Chỉ một chủ sổ nên không cần khóa.
+// kv(op, extra) -> { ok, kv:1, ... } (giữ giao diện cũ cho store.js / telegram.js). Chỉ còn 2 thao tác.
 async function kvRun(op, d) {
   const R = o => Object.assign({ ok: true, kv: 1 }, o), E = (err, user) => ({ ok: false, kv: 1, user: user ? 1 : 0, err });
-  const s = (v, n) => String(v == null ? '' : v).slice(0, n || 200);
-  const jget = async k => { const r = await propGet(k); return r ? jparse(r.v) : null; };
-  const pkKey = id => 'PK_' + crypto.createHash('sha256').update(id).digest('base64url').slice(0, 32);
-  const pkAll = async () => (await propList('PK_')).map(x => jparse(x.v)).filter(o => o && o.id);
-  const devAll = async () => (await propList('DEV_')).map(x => jparse(x.v)).filter(o => o && o.id);
-  const devOk = id => /^[\w-]{8,32}$/.test(id);
-  const chPut = async (c, kind) => { const now = Date.now(); await rest('DELETE', 'props?k=like.' + enc('ch_*') + '&t=lt.' + now, undefined, 'return=minimal'); await propPut('ch_' + s(c, 100), kind, now + 120000); };
-  const chUse = async (c, kind) => { const k = 'ch_' + s(c, 100), r = await propGet(k); if (!r) return false; await propDel(k); return r.v === kind && +r.t > Date.now(); };
-
   switch (op) {
-    case 'rev.get': { const r = await propGet('REVOKED'); return R({ t: r ? +r.v || 0 : 0 }); }
-    case 'rev.set': await propPut('REVOKED', String(Number(d.t) || Date.now())); return R({});
-    case 'auth.state': {   // một lần gọi cho cả mốc thu hồi lẫn danh sách thiết bị tin cậy
-      const rows = await rest('GET', 'props?select=k,v&or=' + enc('(k.eq.REVOKED,k.like.DEV_*)')), rv = rows.find(x => x.k === 'REVOKED');
-      return R({ t: rv ? +rv.v || 0 : 0, d: rows.filter(x => x.k.startsWith('DEV_')).map(x => jparse(x.v)).filter(o => o && o.id).map(o => ({ id: o.id, l: o.l })) });
-    }
-    case 'log.list': return R({ list: (await jget('LH_OK')) || [], fails: (await jget('LH_FAIL')) || [] });
-    case 'log.clear': await propDel('LH_OK'); await propDel('LH_FAIL'); return R({});
-    case 'log.add': {
-      const now = Date.now(), rec = { t: Number(d.rec && d.rec.t) || now, ip: s(d.rec && d.rec.ip, 60), d: s(d.rec && d.rec.d, 60), m: s(d.rec && d.rec.m, 30), ok: d.good ? 1 : 0 };
-      const ok = (await jget('LH_OK')) || [], fail = (await jget('LH_FAIL')) || [], prev = ok.slice();
-      const lim = Number(d.lim) || 0, win = Number(d.win) || 900000;
-      const nf = fail.filter(x => x.ip === rec.ip && !x.c && now - x.t < win);   // sai mật khẩu còn hiệu lực (mới nhất trước); x.c = đã được xóa nợ bằng một lần đăng nhập đúng
-      if (d.good && lim && nf.length >= lim) return R({ locked: true, wait: Math.max(1, Math.ceil((nf[lim - 1].t + win - now) / 1000)), prev: [], fails: fail.slice(0, KV_MAX_FAIL) });
-      if (d.good) {
-        ok.unshift(rec); await propPut('LH_OK', JSON.stringify(ok.slice(0, KV_MAX_OK)));
-        if (nf.length) { fail.forEach(x => { if (x.ip === rec.ip) x.c = 1; }); await propPut('LH_FAIL', JSON.stringify(fail.slice(0, KV_MAX_FAIL))); }
-      } else { fail.unshift(rec); await propPut('LH_FAIL', JSON.stringify(fail.slice(0, KV_MAX_FAIL))); }
-      return R({ prev, fails: fail.slice(0, KV_MAX_FAIL), n: nf.length + (d.good ? 0 : 1) });
-    }
-    case 'pk.count': return R({ n: (await pkAll()).length });
-    case 'pk.info': return R({ list: (await pkAll()).map(o => ({ id: o.id, n: o.n, t: o.t, l: o.l })) });
-    case 'pk.opts': {
-      const ids = (await pkAll()).map(o => o.id), max = Number(d.max) || 10;
-      if (d.kind === 'get' && !ids.length) return E('Chưa có passkey nào được đăng ký', true);
-      if (d.kind === 'reg' && ids.length >= max) return E('Tối đa ' + max + ' passkey, hãy xóa bớt', true);
-      await chPut(d.c, d.kind === 'reg' ? 'reg' : 'get');
-      return R({ ids });
-    }
-    case 'pk.prep': {   // đăng nhập: tiêu thụ challenge + trả về khóa của passkey
-      if (!(await chUse(d.c, 'get'))) return E('Phiên xác thực đã hết hạn, hãy thử lại', true);
-      return R({ rec: await jget(pkKey(s(d.id, 400))) });
-    }
-    case 'pk.save': {
-      const id = s(d.id, 400), k = pkKey(id);
-      if (!(await propGet(k))) return E('Passkey không hợp lệ', true);
-      await propPut(k, JSON.stringify(Object.assign({}, d.rec, { id }))); return R({});
-    }
-    case 'pk.add': {
-      if (!(await chUse(d.c, 'reg'))) return E('Phiên xác thực đã hết hạn, hãy thử lại', true);
-      const id = s(d.id, 400), max = Number(d.max) || 10, js = JSON.stringify(Object.assign({}, d.rec, { id }));
-      if (!id || js.length > 4000) return E('Passkey không hợp lệ', true);
-      if ((await pkAll()).length >= max && !(await propGet(pkKey(id)))) return E('Tối đa ' + max + ' passkey, hãy xóa bớt', true);
-      await propPut(pkKey(id), js); return R({});
-    }
-    case 'pk.del': await propDel(pkKey(s(d.id, 400))); return R({});
-    case 'dev.list': return R({ list: (await devAll()).sort((a, b) => (b.l || 0) - (a.l || 0)) });
-    case 'dev.add': {
-      const rec = d.rec || {}, id = s(rec.id, 40);
-      if (!devOk(id)) return E('Mã thiết bị không hợp lệ', true);
-      const now = Date.now(), all = await devAll();
-      for (const o of all) if (now - (o.l || o.t || 0) > DEV_IDLE_MS) await propDel('DEV_' + o.id);   // dọn thiết bị 30 ngày không dùng
-      if (all.filter(o => o.id !== id && now - (o.l || o.t || 0) <= DEV_IDLE_MS).length >= DEV_MAX) return E('Tối đa ' + DEV_MAX + ' thiết bị tin cậy, hãy bỏ bớt', true);
-      await propPut('DEV_' + id, JSON.stringify({ id, n: s(rec.n, 60), t: Number(rec.t) || now, l: Number(rec.l) || now, ip: s(rec.ip, 60) }));
-      return R({});
-    }
-    case 'dev.touch': {
-      const id = s(d.id, 40), o = devOk(id) ? await jget('DEV_' + id) : null;
-      if (!o) return R({ gone: true });
-      o.l = Date.now(); if (d.ip) o.ip = s(d.ip, 60); if (d.d) o.n = s(d.d, 60);
-      await propPut('DEV_' + id, JSON.stringify(o)); return R({});
-    }
-    case 'dev.del': { const id = s(d.id, 40); if (devOk(id)) await propDel('DEV_' + id); return R({}); }
-    case 'dev.keep': { const keep = s(d.id, 40); for (const o of await devAll()) if (o.id !== keep) await propDel('DEV_' + o.id); return R({}); }
     case 'cfg.sync': {
-      const uid = d.uid || await ownerId();
-      if (!uid) return E('Chưa có tài khoản chủ sổ', false);
+      const uid = String(d.uid || '');
+      if (!UID_RE.test(uid)) return E('Thiếu mã người dùng', false);
       return R(await cfgSync(uid, d.cfg, !(d.cfg && d.cfg.get)));
     }
-    case 'dedupe': {   // first=true: chưa ai gửi tin này trong 90 giây qua (chống trùng Telegram giữa nhiều thiết bị)
-      const k = 'tg_' + s(d.key, 200), now = Date.now();
-      await rest('DELETE', 'props?k=like.' + enc('tg_*') + '&t=lt.' + now, undefined, 'return=minimal');
-      const ins = await rest('POST', 'props?on_conflict=k', [{ k, v: '1', t: now + 90000 }], 'resolution=ignore-duplicates,return=representation');
-      return R({ first: Array.isArray(ins) && ins.length > 0 });
+    case 'dedupe': {   // first=true: chưa ai gửi tin này trong 90 giây qua (chống trùng Telegram giữa nhiều thiết bị). Hàm tg_first tự dọn mục cũ.
+      const first = await rest('POST', 'rpc/tg_first', { p_key: String(d.key == null ? '' : d.key).slice(0, 200) });
+      return R({ first: first === true });
     }
     default: return E('Thao tác kv không hợp lệ: ' + op, false);
   }
 }
 async function kv(op, extra) {
-  if (!configured()) return { ok: false, err: 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / APP_KEY / OWNER_ID' };
+  if (!configured()) return { ok: false, err: 'Chưa cấu hình SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY / APP_KEY trên Vercel' };
   try { return await kvRun(String(op).slice(0, 30), extra || {}); }
-  catch (e) { return { ok: false, err: e && e.status ? 'Supabase báo lỗi: ' + e.message + ' (đã chạy supabase_schema.sql chưa?)' : netErr(e) }; }
-}
-
-// Chủ sổ = OWNER_ID (bắt buộc đặt trên Vercel). Nhánh tìm "người dùng duy nhất" chỉ còn là dự phòng, không bao giờ chạy khi configured() đúng.
-let _owner = '';
-async function ownerId() {
-  if (OWNER_ID) return OWNER_ID;
-  if (_owner) return _owner;
-  try {
-    const r = await sb('/auth/v1/admin/users?page=1&per_page=1'), j = await r.json(), u = j && j.users && j.users[0];
-    if (u && u.id) _owner = u.id;
-  } catch (e) { }
-  return _owner;
+  catch (e) { return { ok: false, err: e && e.status ? 'Supabase báo lỗi: ' + e.message + ' (đã chạy patch_multiuser.sql chưa?)' : netErr(e) }; }
 }
 
 // Cờ quản trị: đọc từ bảng profiles mỗi lần cần (cột is_admin), KHÔNG đưa vào cookie và không tin gì từ trình duyệt gửi lên.
@@ -182,12 +90,29 @@ async function isAdmin(uid) {
   try { const a = await rest('GET', 'profiles?select=is_admin&user_id=eq.' + uid + '&limit=1'); return !!(a && a[0] && a[0].is_admin === true); }
   catch (e) { return false; }
 }
+// Tên hiển thị ('' nếu chưa đặt) và thông tin Auth (email) của một người dùng.
+async function userName(uid) {
+  if (!UID_RE.test(String(uid || ''))) return '';
+  try {
+    const a = await rest('GET', 'profiles?select=display_name&user_id=eq.' + uid + '&limit=1');
+    const n = a && a[0] && String(a[0].display_name || '').trim();
+    if (n) return n;
+    const u = await userInfo(uid);
+    return u ? String(u.email || '').split('@')[0] : '';
+  } catch (e) { return ''; }
+}
+async function userInfo(uid) {   // { email } hoặc null
+  try {
+    const r = await sb('/auth/v1/admin/users/' + uid, { method: 'GET' }, 8000), j = await r.json();
+    return r.ok && j && j.id ? { email: j.email || '' } : null;
+  } catch (e) { return null; }
+}
 
 // ===================== 3. COOKIE ĐĂNG NHẬP + THIẾT BỊ TIN CẬY =====================
-// Cookie HttpOnly: <iat_ms>.<exp_s>.<tid>.<uid>.<chữ ký HMAC>. tid = '-' (thiết bị KHÔNG tin cậy, mặc định) hoặc mã thiết bị tin cậy (có mục DEV_<tid> trong bảng props).
+// Cookie HttpOnly: <iat_ms>.<exp_s>.<tid>.<uid>.<chữ ký HMAC>. tid = '-' (thiết bị KHÔNG tin cậy, mặc định) hoặc mã thiết bị tin cậy (có dòng trong bảng trusted_devices của đúng người dùng đó).
 //  Không tin cậy: hết hạn cố định 12 giờ sau khi đăng nhập, không gia hạn.
 //  Tin cậy: hạn trượt, mỗi lần dùng gia hạn thêm 24 giờ (hết hạn nếu 24 giờ không mở), tối đa 30 ngày kể từ lúc đăng nhập. Bỏ thiết bị khỏi danh sách = cookie đó mất hiệu lực (trong ~10 giây).
-//  "Đăng xuất tất cả" = ghi mốc thời gian (REVOKED); cookie cấp trước mốc đó bị loại.
+//  "Đăng xuất tất cả" = ghi mốc thời gian (profiles.revoked_at) của riêng người đó; cookie của người đó cấp trước mốc bị loại.
 // Đổi APP_KEY hoặc SUPABASE_SERVICE_ROLE_KEY => mọi cookie cũ mất hiệu lực.
 const hash = s => crypto.createHash('sha256').update(String(s)).digest();
 const sig = p => crypto.createHmac('sha256', hash('stc-auth|' + APP_KEY + '|' + SB_SVC)).update(p).digest('base64url');
@@ -202,61 +127,90 @@ function cookie(tid, iat, uid) {
   return NAME + '=' + p + '.' + sig(p) + FLAGS + '; Max-Age=' + Math.max(0, exp - Math.floor(now / 1000));
 }
 
-// Trạng thái xác thực: mốc "đăng xuất tất cả" + danh sách thiết bị tin cậy. Cache 10 giây trong bộ nhớ instance.
-// Lỗi: giữ giá trị cũ, thử lại sau ~1 phút; chưa từng đọc được thì d = null (chấp nhận cookie tin cậy đã có chữ ký, không khóa nhầm).
-let rc = { v: 0, d: null, t: 0 }, pend = null;
-async function state() {
-  if (Date.now() - rc.t > 10000) {
-    pend = pend || kv('auth.state', null).then(j => {
-      rc = j.ok ? { v: +j.t || 0, d: new Set((j.d || []).map(x => x.id)), t: Date.now() } : { v: rc.v, d: rc.d, t: Date.now() + 50000 };
-    }).finally(() => { pend = null; });
-    await pend;
+// Trạng thái xác thực CỦA TỪNG NGƯỜI: mốc "đăng xuất tất cả" + thiết bị tin cậy + tài khoản còn dùng được. Cache 10 giây trong bộ nhớ instance, theo uid.
+// Lỗi đọc: giữ giá trị cũ, thử lại sau ~1 phút; chưa từng đọc được thì d = null (chấp nhận cookie tin cậy đã có chữ ký, không khóa nhầm).
+const AS = new Map(), ASP = new Map();
+async function state(uid) {
+  const now = Date.now(), c = AS.get(uid);
+  if (c && now - c.t <= 10000) return c;
+  let p = ASP.get(uid);
+  if (!p) {
+    p = rest('POST', 'rpc/stc_auth_state', { p_uid: uid }, undefined, 8000).then(j => {
+      AS.set(uid, { v: +j.v || 0, d: new Set(j.d || []), u: j.u !== false, t: Date.now() });
+    }).catch(() => {
+      const o = AS.get(uid);
+      AS.set(uid, { v: o ? o.v : 0, d: o ? o.d : null, u: o ? o.u : true, t: Date.now() + 50000 });
+    }).finally(() => ASP.delete(uid));
+    ASP.set(uid, p);
+    if (AS.size > 2000) for (const [k, v] of AS) if (now - v.t > 60000) AS.delete(k);   // giữ bộ nhớ gọn khi có nhiều người dùng
   }
-  return rc;
+  await p;
+  return AS.get(uid);
 }
-const revokedAt = async () => (await state()).v;
-async function revokeAll() {
-  const t = Date.now(), j = await kv('rev.set', { t });
-  if (!j.ok) return false;
-  rc = { v: t, d: rc.d, t: Date.now() }; return true;
+const setState = (uid, f) => { const c = AS.get(uid) || { v: 0, d: null, u: true, t: 0 }; AS.set(uid, Object.assign({}, c, f(c), { t: Date.now() })); };
+const revokedAt = async uid => (await state(uid)).v;
+async function revokeAll(uid) {   // ghi mốc thu hồi của riêng người này
+  const t = Date.now();
+  try { await rest('POST', 'profiles?on_conflict=user_id', [{ user_id: uid, revoked_at: t }], 'resolution=merge-duplicates,return=minimal'); }
+  catch (e) { return false; }
+  setState(uid, () => ({ v: t })); return true;
 }
 
 // Trả về { iat, exp, tid, uid } nếu cookie hợp lệ, ngược lại null. Truyền res để tự gia hạn cookie của thiết bị tin cậy.
 async function session(req, res) {
-  if (!configured()) return null;   // thiếu cấu hình (kể cả OWNER_ID) thì không ai hợp lệ
+  if (!configured()) return null;   // thiếu cấu hình thì không ai hợp lệ
   const c = String(req.headers.cookie || '').split(/;\s*/).find(x => x.startsWith(NAME + '='));
   const a = c ? c.slice(NAME.length + 1).split('.') : [];
   if (a.length !== 5) return null;
   const p = a.slice(0, 4).join('.'), tid = a[2], uid = a[3];
   if (!UID_RE.test(uid) || !eq(a[4], sig(p))) return null;
-  if (OWNER_ID && uid !== OWNER_ID) return null;
   const iat = +a[0], exp = +a[1], now = Date.now();
   if (!(exp > now / 1000)) return null;
-  const st = await state();
-  if (!(iat >= st.v)) return null;
+  const st = await state(uid);
+  if (st.u === false) return null;   // tài khoản đã bị xóa / khóa
+  if (!(iat >= st.v)) return null;   // người này đã bấm "đăng xuất tất cả" sau khi cookie được cấp
   if (tid === '-') return iat + UNT_H * 3600e3 > now ? { iat, exp, tid, uid } : null;
   if (!TID_RE.test(tid) || iat + MAX_D * 86400e3 <= now) return null;
-  if (st.d && !st.d.has(tid)) return null;   // thiết bị đã bị bỏ khỏi danh sách tin cậy
+  if (st.d && !st.d.has(tid)) return null;   // thiết bị đã bị bỏ khỏi danh sách tin cậy của người này
   if (res && exp - now / 1000 < IDLE_H * 1800) {   // còn dưới nửa hạn: gia hạn thêm 24 giờ (không vượt trần 30 ngày) và ghi "dùng lần cuối"
     res.setHeader('Set-Cookie', cookie(tid, iat, uid));
-    await kv('dev.touch', { id: tid, ip: clientIp(req), d: devName(req) });
+    devTouch(uid, tid, req);   // nền, không chặn
   }
   return { iat, exp, tid, uid };
 }
 const ok = async (req, res) => !!(await session(req, res));
 
-// ---- Thiết bị tin cậy (bảng props: DEV_<id>) ----
-const deviceTrusted = async did => { did = String(did || ''); if (!TID_RE.test(did)) return false; const d = (await state()).d; return !!(d && d.has(did)); };
-async function devAdd(req) {   // { ok, id } hoặc { ok:false, err }
-  const id = crypto.randomBytes(12).toString('base64url'), now = Date.now();
-  const j = await kv('dev.add', { rec: { id, n: devName(req), t: now, l: now, ip: clientIp(req) } });
-  if (!j.ok) return { ok: false, err: j.err };
-  rc = { v: rc.v, d: new Set([...(rc.d || []), id]), t: Date.now() };
+// ---- Thiết bị tin cậy (bảng trusted_devices, theo user_id) ----
+const devRow = o => ({ id: o.id, n: o.name || '', t: Date.parse(o.created_at) || 0, l: Date.parse(o.last_used) || 0, ip: o.ip || '' });
+const deviceTrusted = async (uid, did) => { did = String(did || ''); if (!TID_RE.test(did) || !UID_RE.test(String(uid || ''))) return false; const d = (await state(uid)).d; return !!(d && d.has(did)); };
+async function devAdd(req, uid) {   // { ok, id } hoặc { ok:false, err }
+  const id = crypto.randomBytes(12).toString('base64url');
+  try {
+    await rest('DELETE', 'trusted_devices?user_id=eq.' + uid + '&last_used=lt.' + enc(new Date(Date.now() - DEV_IDLE_MS).toISOString()), undefined, 'return=minimal');   // dọn máy 30 ngày không dùng
+    const a = await rest('GET', 'trusted_devices?select=id&user_id=eq.' + uid);
+    if (a.length >= DEV_MAX) return { ok: false, err: 'Tối đa ' + DEV_MAX + ' thiết bị tin cậy, hãy bỏ bớt' };
+    await rest('POST', 'trusted_devices', [{ user_id: uid, id, name: devName(req).slice(0, 60), ip: clientIp(req).slice(0, 60) }], 'return=minimal');
+  } catch (e) { return { ok: false, err: dbErr(e) }; }
+  setState(uid, c => ({ d: new Set([...(c.d || []), id]) }));
   return { ok: true, id };
 }
-async function devList() { const j = await kv('dev.list'); return j.ok ? (j.list || []) : null; }
-async function devDel(id) { const j = await kv('dev.del', { id: String(id || '') }); if (j.ok && rc.d) { const d = new Set(rc.d); d.delete(id); rc = { v: rc.v, d, t: Date.now() }; } return !!j.ok; }
-async function devKeep(id) { const j = await kv('dev.keep', { id: String(id || '-') }); if (j.ok) rc = { v: rc.v, d: new Set(TID_RE.test(String(id)) && rc.d && rc.d.has(id) ? [id] : []), t: Date.now() }; return !!j.ok; }
+async function devList(uid) { try { return (await rest('GET', 'trusted_devices?select=id,name,ip,created_at,last_used&user_id=eq.' + uid + '&order=last_used.desc')).map(devRow); } catch (e) { return null; } }
+async function devDel(uid, id) {
+  id = String(id || '');
+  try { await rest('DELETE', 'trusted_devices?user_id=eq.' + uid + '&id=eq.' + enc(id), undefined, 'return=minimal'); } catch (e) { return false; }
+  setState(uid, c => { if (!c.d) return {}; const d = new Set(c.d); d.delete(id); return { d }; });
+  return true;
+}
+async function devKeep(uid, keep) {   // chỉ giữ một thiết bị của NGƯỜI NÀY; thiết bị của người khác không bị đụng tới
+  keep = String(keep || '-');
+  try { await rest('DELETE', 'trusted_devices?user_id=eq.' + uid + '&id=neq.' + enc(keep), undefined, 'return=minimal'); } catch (e) { return false; }
+  setState(uid, c => ({ d: new Set(TID_RE.test(keep) && c.d && c.d.has(keep) ? [keep] : []) }));
+  return true;
+}
+function devTouch(uid, id, req) {
+  rest('PATCH', 'trusted_devices?user_id=eq.' + uid + '&id=eq.' + enc(id), { last_used: new Date().toISOString(), ip: clientIp(req).slice(0, 60), name: devName(req).slice(0, 60) }, 'return=minimal').catch(() => { });
+}
+
 // IP thật của client. Trên Vercel, x-vercel-forwarded-for / x-real-ip do nền tảng đặt, client không giả được;
 // x-forwarded-for phần đầu thì client tự thêm được nên chỉ dùng làm phương án cuối.
 const clientIp = req => String(req.headers['x-vercel-forwarded-for'] || req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || (req.socket && req.socket.remoteAddress) || 'x').split(',')[0].trim();
@@ -312,18 +266,18 @@ async function tgAlert(uid, text, silent) {
   try { await tgSend(uid, text, silent, 5000); } catch (e) { }
 }
 const vnTime = t => new Date(t).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh', hour12: false });
-async function logLogin(req, method, good, lock, uid) {   // không bao giờ ném lỗi, không làm hỏng đăng nhập nếu Supabase lỗi. Trả { locked, wait } khi IP đang bị khóa, hoặc { n } = số lần sai còn hiệu lực. lock=true: áp giới hạn sai mật khẩu theo bảng props
+async function logLogin(req, method, good, lock, uid) {   // không bao giờ ném lỗi, không làm hỏng đăng nhập nếu Supabase lỗi. Trả { locked, wait } khi IP đang bị khóa, hoặc { n } = số lần sai còn hiệu lực. lock=true: áp giới hạn sai mật khẩu theo IP (đếm ở bảng login_events, hàm stc_log_login)
   const now = Date.now(), ip = clientIp(req), d = devName(req);
   try {
-    const j = await kv('log.add', { good: !!good, lim: lock ? FAIL_MAX : 0, win: FAIL_WIN, rec: { t: now, ip, d, m: method, ok: good ? 1 : 0 } });
-    if (!j.ok) return {};
+    const j = await rest('POST', 'rpc/stc_log_login', { p_uid: UID_RE.test(String(uid || '')) ? uid : null, p_ip: ip, p_dev: d, p_method: method, p_ok: !!good, p_lim: lock ? FAIL_MAX : 0, p_win_s: Math.round(FAIL_WIN / 1000) });
+    if (!j) return {};
     if (j.locked) {
-      await tgAlert(uid, '🚨 Nhập ĐÚNG mật khẩu nhưng IP đang bị khóa — Sổ Thu Chi\nIP: ' + ip + '\n' + d + '\n🕒 ' + vnTime(now) + '\nCó thể kẻ lạ đã đoán được mật khẩu: nên đổi APP_PASS.', false);
+      await tgAlert(uid, '🚨 Nhập ĐÚNG mật khẩu nhưng IP đang bị khóa — Sổ Thu Chi\nIP: ' + ip + '\n' + d + '\n🕒 ' + vnTime(now) + '\nCó thể kẻ lạ đang đoán mật khẩu của bạn: nên đổi mật khẩu.', false);
       return { locked: true, wait: j.wait || 900 };
     }
     let alert = null;
     if (good) {
-      // Có lịch sử mà chưa từng thấy đúng cặp (IP + trình duyệt) này => báo. Chưa có lịch sử (mới bật tính năng) thì không báo.
+      // Có lịch sử mà chưa từng thấy đúng cặp (IP + trình duyệt) này => báo. Chưa có lịch sử thì không báo.
       const prev = j.prev || [];
       if (prev.length && !prev.some(p => p.ip === ip && p.d === d)) {
         const known = prev.some(p => p.d === d);
@@ -337,12 +291,16 @@ async function logLogin(req, method, good, lock, uid) {   // không bao giờ n�
     return { n: j.n || 0 };
   } catch (e) { return {}; }
 }
-async function loginList() {   // null = không đọc được từ Supabase
-  const j = await kv('log.list');
-  if (!j.ok) return null;
-  return (j.list || []).concat(j.fails || []).sort((x, y) => y.t - x.t).slice(0, 60);
+async function loginList(uid) {   // null = không đọc được từ Supabase. 40 lần thành công + 15 lần sai gần nhất, tách riêng để kẻ đoán mò không đẩy mất lịch sử thật
+  try {
+    const q = (okv, n) => rest('GET', 'login_events?select=created_at,ip,device,method,ok&user_id=eq.' + uid + '&hidden=eq.false&ok=eq.' + okv + '&order=created_at.desc&limit=' + n);
+    const [a, b] = await Promise.all([q(true, 40), q(false, 15)]);
+    return a.concat(b).map(x => ({ t: Date.parse(x.created_at) || 0, ip: x.ip || '', d: x.device || '', m: x.method || '', ok: x.ok ? 1 : 0 })).sort((x, y) => y.t - x.t);
+  } catch (e) { return null; }
 }
-async function clearLogins() { return !!(await kv('log.clear')).ok; }
+async function clearLogins(uid) {   // chỉ ẩn khỏi danh sách; bộ đếm khóa theo IP không bị ảnh hưởng
+  try { await rest('PATCH', 'login_events?user_id=eq.' + uid + '&hidden=eq.false', { hidden: true }, 'return=minimal'); return true; } catch (e) { return false; }
+}
 
 // ===================== 4. SYNC: gọi hàm Postgres stc_sync =====================
 // body = { ops, rev, fast, sid }. Hàm Postgres ghi nguyên tử (thay LockService) và trả về cùng định dạng Apps Script cũ, nên app.js dùng như trước.
@@ -363,12 +321,23 @@ async function sync(uid, body, ms) {
 // Trong ghi chú, ảnh là đường dẫn của chính app: /api/img?f=<uid>/<tên file>. Máy chủ kiểm tra cookie rồi mới đọc từ Storage nên ảnh không công khai.
 const IMG_RE = /\/api\/img\?f=[0-9a-f-]{36}\/[\w.-]+/g;
 const IMG_MAX_B64 = 14e6;
+const IMG_QUOTA_MB = num('IMG_QUOTA_MB', 100), IMG_QUOTA_FILES = num('IMG_QUOTA_FILES', 1000);   // hạn mức ảnh MỖI người dùng (gói Free chỉ có 1 GB Storage cho cả hệ thống)
+async function imgUsage(uid) {   // { n, bytes } hoặc null nếu không đọc được (khi đó không chặn)
+  try {
+    const r = await sb('/storage/v1/object/list/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: uid, limit: IMG_QUOTA_FILES + 1, offset: 0 }) }, 10000);
+    if (!r.ok) return null;
+    const a = await r.json();
+    return Array.isArray(a) ? { n: a.length, bytes: a.reduce((t, o) => t + (+(o && o.metadata && o.metadata.size) || 0), 0) } : null;
+  } catch (e) { return null; }
+}
 async function imgUpload(uid, img) {
   if (!img || !img.data) throw new UErr('Thiếu dữ liệu ảnh');
   if (img.data.length > IMG_MAX_B64) throw new UErr('Ảnh quá lớn');
   const mime = /^image\/(jpeg|png|webp)$/.test(img.mime) ? img.mime : 'image/jpeg', ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
   const base = String(img.name || 'anh').replace(/\.[^.]*$/, '').replace(/[^\w-]+/g, '_').slice(0, 40) || 'anh';
   const file = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '-' + base + '.' + ext, buf = Buffer.from(img.data, 'base64');
+  const use = await imgUsage(uid);
+  if (use && (use.n >= IMG_QUOTA_FILES || use.bytes + buf.length > IMG_QUOTA_MB * 1048576)) throw new UErr('Đã đủ dung lượng ảnh (' + IMG_QUOTA_MB + ' MB mỗi người dùng), hãy xóa bớt giao dịch có ảnh cũ');
   const r = await sb('/storage/v1/object/receipts/' + uid + '/' + file, { method: 'POST', headers: { 'Content-Type': mime, 'x-upsert': 'false' }, body: buf }, 45000);
   if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) { } throw new UErr('Không lưu được ảnh (' + (m || 'HTTP ' + r.status) + '). Đã chạy supabase_schema.sql chưa?'); }
   return { ok: true, url: '/api/img?f=' + uid + '/' + file, name: file, size: buf.length };
@@ -465,17 +434,17 @@ function readClient(req, cdB64, type) {   // kiểm clientDataJSON (loại, orig
 function pubKey(spki) { return crypto.createPublicKey({ key: spki, format: 'der', type: 'spki' }); }
 const verifySig = (rec, data, sig) => { try { return crypto.verify(rec.a === -8 ? null : 'sha256', data, pubKey(unb(rec.k)), sig); } catch (e) { return false; } };
 
-// ===================== 8. ĐĂNG NHẬP (email + mật khẩu của Supabase Auth) =====================
-// Supabase Auth kiểm tra mật khẩu; máy chủ này cấp cookie riêng (HMAC) để giữ nguyên thiết bị tin cậy / thu hồi / passkey.
-// Giới hạn thử sai tính ở bảng props (log.add): 5 lần sai trong 15 phút từ một IP thì khóa, kể cả khi sau đó nhập đúng.
+// ===================== 8. ĐĂNG NHẬP + ĐĂNG KÝ (email + mật khẩu của Supabase Auth) =====================
+// Supabase Auth kiểm tra mật khẩu; máy chủ này cấp cookie riêng (HMAC, có uid) để giữ nguyên thiết bị tin cậy / thu hồi / passkey.
+// Giới hạn thử sai: 5 lần sai trong 15 phút từ một IP thì khóa IP đó (đếm ở bảng login_events), kể cả khi sau đó nhập đúng.
 // Bộ đếm trong bộ nhớ chỉ là lớp chặn nhanh, không phải nguồn sự thật nên không sao nếu Vercel khởi động lại.
-// Thành công => cookie HttpOnly. Mặc định thiết bị KHÔNG tin cậy (hạn 12 giờ); gửi kèm did của thiết bị đã được tin cậy thì cấp cookie tin cậy.
-// Trả về { uid } nếu đúng, null nếu sai email / mật khẩu, ném lỗi nếu không hỏi được Supabase.
+// Thành công => cookie HttpOnly. Mặc định thiết bị KHÔNG tin cậy (hạn 12 giờ); gửi kèm did của thiết bị đã được tin cậy CỦA CHÍNH NGƯỜI NÀY thì cấp cookie tin cậy.
+// Trả về { uid, name } nếu đúng, null nếu sai email / mật khẩu, ném lỗi nếu không hỏi được Supabase.
 async function verifyPassword(email, pw) {
   const r = await sb('/auth/v1/token?grant_type=password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw }) }, 12000, SB_ANON || SB_SVC);
   let j = null; try { j = await r.json(); } catch (e) { }
-  if (r.ok && j && j.user && j.user.id) return OWNER_ID && j.user.id !== OWNER_ID ? null : { uid: j.user.id };
-  if (r.status === 400 || r.status === 401 || r.status === 422) return null;   // sai email / mật khẩu, hoặc tài khoản chưa xác nhận
+  if (r.ok && j && j.user && j.user.id) return { uid: j.user.id };
+  if (r.status === 400 || r.status === 401 || r.status === 422) return null;   // sai email / mật khẩu, hoặc tài khoản chưa xác nhận / bị khóa
   throw new Error('Supabase Auth HTTP ' + r.status);
 }
 // Chỉ để gửi cảnh báo "sai mật khẩu liên tiếp" về bot Telegram của đúng chủ tài khoản (phản hồi cho người nhập sai vẫn y hệt nhau). Lỗi thì trả null.
@@ -506,9 +475,52 @@ async function doLogin(req, res, body) {
     return res.status(429).json({ ok: false, wait: r.wait, err: 'Thử sai quá nhiều lần' });
   }
   memFail.delete(ip);
-  const did = String(body.did || '').slice(0, 40), trusted = await deviceTrusted(did);
+  const did = String(body.did || '').slice(0, 40), trusted = await deviceTrusted(v.uid, did);
   res.setHeader('Set-Cookie', cookie(trusted ? did : '-', 0, v.uid));
-  return res.status(200).json({ ok: true, trusted });
+  return res.status(200).json({ ok: true, trusted, uid: v.uid, name: await userName(v.uid) });
+}
+
+// Đăng ký tự do: tạo tài khoản bằng Admin API (không cần xác nhận email) rồi đăng nhập luôn.
+// Chống lạm dụng: ô ẩn (honeypot), tối đa SIGNUP_PER_IP_H lần thử / IP / giờ (mặc định 3), tối đa MAX_USERS người dùng (mặc định 200). Đóng hẳn đăng ký: SIGNUP=0 trên Vercel.
+// Nhớ TẮT "Allow new users to sign up" ở Supabase Auth, nếu không ai có anon key vẫn gọi thẳng /auth/v1/signup để né các giới hạn trên.
+const memSign = new Map();
+async function doSignup(req, res, body) {
+  const send = (c, b) => res.status(c).json(b);
+  if (env('SIGNUP') === '0') return send(403, { ok: false, err: 'Hiện chưa mở đăng ký tài khoản mới' });
+  if (String(body.website || '').trim()) return send(200, { ok: false, err: 'Yêu cầu không hợp lệ' });   // ô ẩn: người thật không điền
+  const email = String(body.email || '').trim().toLowerCase(), pw = String(body.password || ''), name = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 40);
+  if (!email || email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return send(200, { ok: false, err: 'Email không hợp lệ' });
+  if (pw.length < 8) return send(200, { ok: false, err: 'Mật khẩu cần ít nhất 8 ký tự' });
+  if (pw.length > 200) return send(200, { ok: false, err: 'Mật khẩu quá dài (tối đa 200 ký tự)' });
+  const ip = clientIp(req), now = Date.now();
+  for (const [k, v] of memSign) if (v.exp < now) memSign.delete(k);
+  const q = memSign.get(ip) || { n: 0, exp: now + 3600e3 };
+  q.n++; memSign.set(ip, q);
+  const perIp = num('SIGNUP_PER_IP_H', 3);
+  if (q.n > perIp * 3) return send(429, { ok: false, err: 'Đăng ký quá nhiều lần từ mạng này, hãy thử lại sau' });   // lớp chặn nhanh trong bộ nhớ; nguồn sự thật là hàm stc_signup_gate
+  let gate;
+  try { gate = await rest('POST', 'rpc/stc_signup_gate', { p_ip: ip, p_per_ip: perIp, p_max_users: num('MAX_USERS', 200) }); }
+  catch (e) { return send(200, { ok: false, net: true, err: dbErr(e) + (e && e.status ? ' (đã chạy patch_multiuser.sql chưa?)' : '') }); }
+  if (gate === 'full') return send(200, { ok: false, err: 'Hệ thống đã đủ số người dùng cho phép' });
+  if (gate !== 'ok') return send(429, { ok: false, err: 'Đăng ký quá nhiều lần từ mạng này, hãy thử lại sau 1 giờ' });
+  await logLogin(req, 'Đăng ký', true, false, null);   // ghi mỗi LẦN THỬ (kể cả thất bại) để giới hạn theo IP có tác dụng
+  const display = name || email.split('@')[0];
+  let r, j = null;
+  try {
+    r = await sb('/auth/v1/admin/users', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: pw, email_confirm: true, user_metadata: { display_name: display } }) }, 12000);
+    try { j = await r.json(); } catch (e) { }
+  } catch (e) { return send(200, { ok: false, net: true, err: netErr(e) }); }
+  if (!r.ok || !j || !j.id) {
+    const msg = String((j && (j.msg || j.message || j.error_description)) || ''), code = String((j && j.error_code) || '');
+    if (r.status === 422 && (/exist|already|registered/i.test(code + ' ' + msg))) return send(200, { ok: false, err: 'Email này đã có tài khoản, hãy đăng nhập' });
+    if (/weak|password/i.test(code + ' ' + msg)) return send(200, { ok: false, err: 'Mật khẩu quá yếu, hãy chọn mật khẩu dài và khó đoán hơn' });
+    return send(200, { ok: false, err: 'Chưa tạo được tài khoản, hãy thử lại sau' });
+  }
+  const uid = String(j.id);
+  try { await rest('POST', 'profiles?on_conflict=user_id', [{ user_id: uid, display_name: display }], 'resolution=merge-duplicates,return=minimal'); } catch (e) { }   // lỗi thì tên lấy từ email, sổ vẫn dùng được
+  await logLogin(req, 'Tạo tài khoản', true, false, uid);
+  res.setHeader('Set-Cookie', cookie('-', 0, uid));
+  return send(200, { ok: true, trusted: false, uid, name: display });
 }
 
 // ===================== 9. SAO LƯU (chỉ khi người dùng yêu cầu — máy chủ KHÔNG lưu bản sao nào) =====================
@@ -528,12 +540,12 @@ async function backup(uid) {
 
 module.exports = {
   // cấu hình / xác thực
-  env, configured, kv, ok, session, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins,
-  deviceTrusted, devAdd, devList, devDel, devKeep, ownerId, isAdmin, FAIL_MAX, FAIL_WIN,
+  env, configured, kv, rest, enc, ok, session, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins,
+  deviceTrusted, devAdd, devList, devDel, devKeep, isAdmin, userName, userInfo, FAIL_MAX, FAIL_WIN,
   // telegram theo từng người dùng
   tgGet, tgSet, tgDel, tgCall, tgSend,
-  // dữ liệu / ảnh / kiểm tra / đăng nhập / sao lưu
-  sync, imgUpload, imgFetch, imgDeleteNotes, IMG_RE, cleanOps, cleanRow, doLogin, verifyPassword, backup,
+  // dữ liệu / ảnh / kiểm tra / đăng nhập / đăng ký / sao lưu
+  sync, imgUpload, imgFetch, imgDeleteNotes, IMG_RE, cleanOps, cleanRow, doLogin, doSignup, verifyPassword, uidByEmail, backup,
   // webauthn
   UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig
 };

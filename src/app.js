@@ -1,4 +1,5 @@
-const { NAME, STORE } = window.CONFIG || {}, POLL_MS = 10000; // hạn phiên do cookie ở server quyết định: 12 giờ (thiết bị không tin cậy) hoặc 24 giờ không hoạt động (thiết bị tin cậy)
+let NAME = ''; try { NAME = localStorage.nm || ''; } catch (e) { }   // tên người đang đăng nhập (mỗi người một tên, lấy từ máy chủ, không còn nằm trong config.js)
+const { STORE } = window.CONFIG || {}, POLL_MS = 10000; // hạn phiên do cookie ở server quyết định: 12 giờ (thiết bị không tin cậy) hoặc 24 giờ không hoạt động (thiết bị tin cậy)
 const TRUST = () => { try { return localStorage.trust === '1'; } catch (e) { return false; } };   // máy này đã được đưa vào danh sách thiết bị tin cậy (Cài đặt → Bảo mật)
 const SESS_MS = () => (TRUST() ? 24 : 12) * 3600e3;   // đăng nhập lưu ở localStorage để mở tab mới không bị hỏi lại; chỉ để quyết định hiện màn hình nào, server mới là nơi kiểm hạn
 const alive = () => { let t = 0; try { t = +localStorage.sess || 0; } catch (e) { } return t > 0 && Date.now() - t < SESS_MS(); }, touch = (() => { let last = 0; return () => { if (!TRUST()) return; const n = Date.now(); if (n - last < 30000) return; last = n; try { localStorage.sess = n; } catch (e) { } }; })();   // không tin cậy: hạn cố định từ lúc đăng nhập nên không trượt
@@ -502,9 +503,7 @@ $('#lf').onsubmit = async ev => {
     catch (e) { j = { ok: false, net: true, err: 'Không kết nối được máy chủ' }; }
     LOGIN_BUSY = false; lb.disabled = false; lb.textContent = lbt;
     if (j.ok) {
-        try { localStorage.em = em; } catch (e) { }
-        try { localStorage.sess = Date.now(); if (j.trusted) localStorage.trust = '1'; else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { }
-        boot();
+        afterAuth(j, () => { try { localStorage.em = em; localStorage.sess = Date.now(); if (j.trusted) localStorage.trust = '1'; else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { } });
     }
     else {
         $('#lerr').textContent = j.wait ? 'Thử sai quá nhiều lần, hãy thử lại sau ' + Math.ceil(j.wait / 60) + ' phút' : (j.net || j.hubErr || (j.err && j.err !== 'Sai mật khẩu')) ? j.err : 'Sai email hoặc mật khẩu !!';
@@ -548,10 +547,7 @@ async function pkProbe(auto) {
     if (!PK_OK) { RC.remove('pkh', 'pkm'); return; }
     const cached = pkFlag();
     RC.toggle('pkh', cached); pkMode(false);   // luôn ưu tiên mật khẩu; passkey chỉ là nút phụ bên dưới, không tự bật hộp passkey
-    const j = await accCall({ act: 'has' });   // kiểm tra lại ở nền, KHÔNG đổi giao diện nếu đang đúng
-    if (!(j && j.ok)) return;                  // lỗi mạng: giữ nguyên
-    pkSet(j.has);
-    RC.toggle('pkh', !!j.has);                 // có passkey thì hiện nút phụ ngay (giao diện mật khẩu không bị đổi nên không giật)
+    // Nhiều người dùng: không hỏi máy chủ "có passkey không" nữa (câu trả lời sẽ là của người khác). Chỉ dựa vào cờ lưu trên máy, được đặt khi thêm passkey hoặc mở Cài đặt → Bảo mật.
 }
 async function pkLogin() {
     if (PK_BUSY || LOGIN_BUSY) return;
@@ -566,7 +562,7 @@ async function pkLogin() {
         if (!cr) return;
         const r = cr.response;
         const j = await accCall({ act: 'authverify', did: (() => { try { return localStorage.did || ''; } catch (e) { return ''; } })(), cred: { id: cr.id, response: { clientDataJSON: b64u(r.clientDataJSON), authenticatorData: b64u(r.authenticatorData), signature: b64u(r.signature) } } });
-        if (j.ok) { try { localStorage.sess = Date.now(); if (j.trusted) localStorage.trust = '1'; else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { } touch(); boot(); }
+        if (j.ok) afterAuth(j, () => { try { localStorage.sess = Date.now(); if (j.trusted) localStorage.trust = '1'; else { localStorage.removeItem('trust'); localStorage.removeItem('did'); } } catch (e) { } touch(); });
         else fail(j.err || 'Passkey không hợp lệ');
     } catch (e) {
         const n = e && e.name;
@@ -623,7 +619,36 @@ function setUser() {
     if (g) g.textContent = n ? 'Xin chào ' + n + (pk ? ', mở sổ bằng vân tay / khuôn mặt' : ', nhập mật khẩu để mở sổ') : (pk ? 'Mở sổ bằng vân tay / khuôn mặt' : 'Nhập mật khẩu để mở sổ');
 }
 setUser();
-function boot() { try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } setUser(); $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); resumeOutbox(); sync(true); if (QADD) { const ty = QADD; QADD = ''; setTimeout(() => openForm(null, ty), 0); } if (typeof pushInit === 'function')
+// ===== Nhiều người dùng trên cùng một trình duyệt =====
+// Bản lưu offline (cache), hàng đợi chưa gửi (outbox) và cài đặt trên máy KHÔNG thuộc về tài khoản nào. Khi người đăng nhập đổi (hoặc chưa biết là ai),
+// phải xóa sạch trước khi vào sổ, nếu không người sau sẽ thấy dữ liệu người trước và thay đổi chưa gửi của người trước bị gửi vào sổ của người sau.
+async function wipeDevice() {
+    const clr = (db, store) => new Promise(ok => { try { const r = indexedDB.open(db, 1); r.onupgradeneeded = () => { try { r.result.createObjectStore(store, store === 'j' ? { keyPath: 'id' } : undefined); } catch (e) { } }; r.onerror = () => ok(); r.onsuccess = () => { try { const t = r.result.transaction(store, 'readwrite'); t.objectStore(store).clear(); t.oncomplete = t.onerror = t.onabort = () => { r.result.close(); ok(); }; } catch (e) { ok(); } }; } catch (e) { ok(); } });
+    try { localStorage.clear(); sessionStorage.clear(); } catch (e) { }
+    await Promise.all([clr('stc-cache', 'kv'), clr('stc-outbox', 'j'), (window.caches ? caches.delete('stc-rt').catch(() => { }) : 0)]);
+}
+// j = kết quả đăng nhập / đăng ký / passkey từ máy chủ ({ uid, name }). setter ghi các cờ phiên (sess, trust...). Đổi người dùng thì xóa máy trước rồi tải lại trang.
+async function afterAuth(j, setter) {
+    let changed = false;
+    try { changed = !!j.uid && localStorage.uid !== j.uid; } catch (e) { }
+    if (changed) await wipeDevice();
+    try { if (j.uid) localStorage.uid = j.uid; localStorage.nm = j.name || ''; } catch (e) { }
+    NAME = j.name || '';
+    try { setter && setter(); } catch (e) { }
+    if (changed) location.reload(); else boot();
+}
+// Chạy mỗi lần vào sổ: xác nhận người đang đăng nhập (cookie) khớp với bản lưu trên máy, đồng thời cập nhật tên.
+async function ensureUser() {
+    try {
+        const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ me: 1 }) });
+        const j = await r.json(); if (!j || !j.ok || !j.uid) return;
+        const known = localStorage.uid;
+        if (known && known !== j.uid) { await wipeDevice(); localStorage.uid = j.uid; localStorage.nm = j.name || ''; localStorage.sess = Date.now(); location.reload(); return; }
+        if (!known) localStorage.uid = j.uid;
+        if ((j.name || '') !== NAME) { NAME = j.name || ''; localStorage.nm = NAME; setUser(); }
+    } catch (e) { }
+}
+function boot() { ensureUser(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } setUser(); $('#login').classList.add('hide'); $('#app').classList.remove('hide'); render(); resumeOutbox(); sync(true); if (QADD) { const ty = QADD; QADD = ''; setTimeout(() => openForm(null, ty), 0); } if (typeof pushInit === 'function')
     pushInit(); }
 let ACT_T = Date.now(), PT = 0;
 document.addEventListener('visibilitychange', () => { if (document.hidden)
@@ -4478,7 +4503,7 @@ if (alive())
         const d = new Date(), p2 = n => String(n).padStart(2, '0');
         let h = document.getElementById('phd');
         if (!h) { h = document.createElement('div'); h.id = 'phd'; document.body.insertBefore(h, document.body.firstChild); }
-        h.innerHTML = '<b>Sổ Thu Chi – ' + esc(name) + (m ? ' · ' + esc(m) : '') + '</b><small>' + esc(((window.CONFIG || {}).NAME) || '') + ' · In lúc ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ngày ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear() + '</small>';
+        h.innerHTML = '<b>Sổ Thu Chi – ' + esc(name) + (m ? ' · ' + esc(m) : '') + '</b><small>' + esc(NAME || '') + ' · In lúc ' + p2(d.getHours()) + ':' + p2(d.getMinutes()) + ' ngày ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear() + '</small>';
         oldT = document.title;
         document.title = 'so-thu-chi-' + String(name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/[^a-z0-9]+/g, '-') + (S.m ? '-' + S.m : '');
     });

@@ -5,7 +5,7 @@ const ROOT = __dirname, SRC = path.join(ROOT, 'src'), OUT = path.join(ROOT, 'pub
 const env = k => String(process.env[k] || '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
 
 // Các biến này chỉ dùng ở SERVER (api/store.js, api/_auth.js). Build chỉ kiểm tra, KHÔNG ghi vào file công khai.
-const REQUIRED = ['APP_PASS', 'APP_API', 'APP_KEY'];
+const REQUIRED = ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_KEY'];
 const missing = REQUIRED.filter(k => !env(k));
 // Bản Preview thường không có đủ biến môi trường: chỉ cảnh báo, không làm hỏng build. Production / build cục bộ vẫn bắt buộc.
 const strict = !process.env.VERCEL_ENV || process.env.VERCEL_ENV === 'production';
@@ -32,7 +32,7 @@ const configJs = 'self.CONFIG = ' + JSON.stringify(cfg, null, 4) + ';\n';
 
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
-for (const f of ['index.html', 'style.css', 'app.js', 'sw.js', 'manifest.webmanifest']) {
+for (const f of ['index.html', 'style.css', 'app.js', 'signup.js', 'sw.js', 'manifest.webmanifest']) {
   const src = path.join(SRC, f);
   if (fs.existsSync(src)) fs.copyFileSync(src, path.join(OUT, f));
   else console.warn('Cảnh báo: không thấy src/' + f + ', bỏ qua');
