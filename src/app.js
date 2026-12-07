@@ -1820,6 +1820,12 @@ $('#ov').addEventListener('click', async (e) => {
             }
         }
         if (q('[data-edel]')) {
+            {
+                const used = kind === 'tk' ? S.tx.filter(t => t.acc === o.name || t.accTo === o.name).length
+                    : kind === 'dm' ? S.tx.filter(t => t.cat === o.p && t.sub === o.c).length : 0;
+                if (used)
+                    return toast('Còn ' + used + ' giao dịch đang dùng ' + (kind === 'tk' ? 'tài khoản' : 'hạng mục') + ' này, hãy chuyển hoặc xóa chúng trước');
+            }
             if (!await ask('Chuyển vào Thùng rác?', edelMsg(kind, o), { danger: 1, ok: 'Xóa' }))
                 return;
             if (kind === 'tk')

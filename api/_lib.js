@@ -499,6 +499,7 @@ async function doSignup(req, res, body) {
   const uid = String(j.id);
   await rest('POST', 'rpc/stc_signup_done', { p_email: email }).catch(() => { });
   try { await rest('POST', 'profiles?on_conflict=user_id', [{ user_id: uid, display_name: display }], 'resolution=merge-duplicates,return=minimal'); } catch (e) { }
+  await rest('POST', 'rpc/stc_seed_defaults', { p_uid: uid }).catch(() => { }); // danh mục mặc định, không phụ thuộc trigger DB
   await logLogin(req, 'Tạo tài khoản', true, false, uid);
   res.setHeader('Set-Cookie', cookie('-', 0, uid));
   return send(200, { ok: true, trusted: false, uid, name: display });
