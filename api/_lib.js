@@ -286,7 +286,138 @@ async function sync(uid, body, ms) {
   }
 }
 
-const drive = require('./_drive');
+// ===== Gửi email qua SMTP (trước đây là _mail.js) =====
+const mailer = (() => {
+const module = { exports: {} };
+// Gửi email qua SMTP (TLS, cổng 465), không dùng thư viện ngoài.
+// Biến môi trường: SMTP_USER, SMTP_PASS (bắt buộc); SMTP_HOST (mặc định smtp.gmail.com), SMTP_PORT (465), MAIL_FROM (mặc định = SMTP_USER).
+const tls = require('tls');
+const crypto = require('crypto');
+
+const cfg = () => ({ host: env('SMTP_HOST') || 'smtp.gmail.com', port: Number(env('SMTP_PORT')) || 465, user: env('SMTP_USER'), pass: env('SMTP_PASS'), from: env('MAIL_FROM') || env('SMTP_USER') });
+const mailReady = () => { const c = cfg(); return !!(c.user && c.pass); };
+const b64 = s => Buffer.from(String(s), 'utf8').toString('base64');
+const addr = s => { s = String(s); if (!/^[^\s<>@,;]+@[^\s<>@,;]+$/.test(s)) throw new Error('Địa chỉ email không hợp lệ'); return s; };   // chặn chèn lệnh SMTP
+
+function sendMail(to, subject, text) {
+  const c = cfg(), from = addr(c.from); to = addr(to);
+  const msg = [
+    'From: =?UTF-8?B?' + b64('Sổ Thu Chi') + '?= <' + from + '>',
+    'To: <' + to + '>',
+    'Subject: =?UTF-8?B?' + b64(subject) + '?=',
+    'Date: ' + new Date().toUTCString(),
+    'Message-ID: <' + crypto.randomBytes(16).toString('hex') + '@' + from.split('@')[1] + '>',
+    'MIME-Version: 1.0',
+    'Content-Type: text/plain; charset=utf-8',
+    'Content-Transfer-Encoding: base64',
+    '',
+    b64(text).replace(/.{76}/g, '$&\r\n')
+  ].join('\r\n');
+  // [lệnh gửi đi, mã trả lời mong đợi]
+  const steps = [[null, 220], ['EHLO so-thu-chi', 250], ['AUTH PLAIN ' + b64('\0' + c.user + '\0' + c.pass.replace(/\s+/g, '')), 235],
+    ['MAIL FROM:<' + from + '>', 250], ['RCPT TO:<' + to + '>', 250], ['DATA', 354], [msg + '\r\n.', 250]];
+  return new Promise((ok, fail) => {
+    let i = 0, buf = '', done = false;
+    const sock = tls.connect({ host: c.host, port: c.port, servername: c.host });
+    const end = err => { if (done) return; done = true; clearTimeout(timer); if (err) { sock.destroy(); fail(err); } else { sock.end('QUIT\r\n'); ok(); } };
+    const timer = setTimeout(() => end(new Error('SMTP quá thời gian chờ')), 12000);
+    sock.setEncoding('utf8');
+    sock.on('error', end);
+    sock.on('close', () => end(new Error('SMTP đóng kết nối')));
+    sock.on('data', d => {
+      buf += d;
+      let m;
+      while (!done && (m = buf.match(/^(?:\d{3}-[^\n]*\n)*(\d{3})(?: [^\n]*)?\n/))) {
+        buf = buf.slice(m[0].length);
+        if (+m[1] !== steps[i][1]) return end(new Error('SMTP trả mã ' + m[1] + ' ở bước ' + i));   // không đưa mật khẩu vào log
+        if (++i >= steps.length) return end();
+        sock.write(steps[i][0] + '\r\n');
+      }
+    });
+  });
+}
+module.exports = { sendMail, mailReady };
+return module.exports;
+})();
+const { sendMail, mailReady } = mailer;
+
+// ===== Google Drive (trước đây là _drive.js) =====
+const drive = (() => {
+const module = { exports: {} };
+const crypto = require('crypto');
+const env = k => String(process.env[k] || '').trim().replace(/^(['"])([\s\S]*)\1$/, '$2').trim();
+const ready = () => !!(env('GDRIVE_CLIENT_ID') && env('GDRIVE_CLIENT_SECRET') && env('GDRIVE_REFRESH_TOKEN'));
+const FOLDER = 'SoThuChi_Receipts', FILES = 'https://www.googleapis.com/drive/v3/files';
+let tok = { v: '', exp: 0 }, dir = '';
+
+async function token() {
+  if (tok.exp > Date.now()) return tok.v;
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', signal: AbortSignal.timeout(10000),
+    body: new URLSearchParams({ client_id: env('GDRIVE_CLIENT_ID'), client_secret: env('GDRIVE_CLIENT_SECRET'), refresh_token: env('GDRIVE_REFRESH_TOKEN'), grant_type: 'refresh_token' })
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error('Drive từ chối đăng nhập: ' + j.error);
+  tok = { v: j.access_token, exp: Date.now() + (j.expires_in - 60) * 1000 };
+  return tok.v;
+}
+async function call(url, opt = {}, ms = 20000) {
+  return fetch(url, { ...opt, signal: AbortSignal.timeout(ms), headers: { ...opt.headers, Authorization: 'Bearer ' + await token() } });
+}
+async function list(q) {
+  const r = await call(FILES + '?pageSize=1000&fields=files(id,size)&q=' + encodeURIComponent(q + ' and trashed=false'));
+  if (!r.ok) throw new Error('Drive HTTP ' + r.status);
+  return (await r.json()).files || [];
+}
+// Đọc hết mọi trang (Drive trả tối đa 1000 file mỗi trang)
+async function listAll(q, fields) {
+  const out = []; let pt = '';
+  for (let i = 0; i < 30; i++) {
+    const r = await call(FILES + '?pageSize=1000&fields=' + encodeURIComponent('nextPageToken,files(' + fields + ')') + '&q=' + encodeURIComponent(q + ' and trashed=false') + (pt ? '&pageToken=' + encodeURIComponent(pt) : ''));
+    if (!r.ok) throw new Error('Drive HTTP ' + r.status);
+    const j = await r.json();
+    out.push(...(j.files || [])); pt = j.nextPageToken;
+    if (!pt) break;
+  }
+  return out;
+}
+const mine = uid => "appProperties has { key='uid' and value='" + uid + "' }";
+const find = async (uid, name) => (await list("name='" + name + "' and " + mine(uid)))[0];
+
+async function folder() {
+  if (env('GDRIVE_FOLDER_ID')) return env('GDRIVE_FOLDER_ID');
+  if (dir) return dir;
+  const old = (await list("name='" + FOLDER + "' and mimeType='application/vnd.google-apps.folder'"))[0];
+  if (old) return (dir = old.id);
+  const r = await call(FILES, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: FOLDER, mimeType: 'application/vnd.google-apps.folder' }) });
+  if (!r.ok) throw new Error('Drive HTTP ' + r.status);
+  return (dir = (await r.json()).id);
+}
+async function upload(uid, name, mime, buf) {
+  const sep = 'stc' + crypto.randomBytes(12).toString('hex');
+  const meta = JSON.stringify({ name, parents: [await folder()], appProperties: { uid } });
+  const body = Buffer.concat([Buffer.from('--' + sep + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + meta + '\r\n--' + sep + '\r\nContent-Type: ' + mime + '\r\n\r\n'), buf, Buffer.from('\r\n--' + sep + '--')]);
+  return call('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + sep }, body }, 45000);
+}
+async function get(uid, name) {
+  const f = await find(uid, name);
+  if (!f) return null;
+  const r = await call(FILES + '/' + f.id + '?alt=media', {}, 30000);
+  return r.ok ? r : null;
+}
+async function remove(uid, name) {
+  const f = await find(uid, name);
+  if (f) await call(FILES + '/' + f.id, { method: 'DELETE' });
+}
+async function usage(uid) {
+  const a = await listAll(mine(uid), 'id,size');
+  return { n: a.length, bytes: a.reduce((t, f) => t + (+f.size || 0), 0) };
+}
+const has = async (uid, name) => !!(await find(uid, name));
+const files = uid => listAll(mine(uid), 'id,name,size,createdTime');
+module.exports = { ready, upload, get, remove, usage, has, files };
+return module.exports;
+})();
 const IMG_RE = /\/api\/img\?f=[0-9a-f-]{36}\/[\w.-]+/g;
 const IMG_MAX_B64 = 2e6;   // client đã nén ~300 KB; Vercel cũng chặn body > 4,5 MB
 const IMG_QUOTA_MB = num('IMG_QUOTA_MB', 100), IMG_QUOTA_FILES = num('IMG_QUOTA_FILES', 1000);
@@ -531,7 +662,6 @@ async function doSignup(req, res, body) {
   q.n++; memSign.set(ip, q);
   const perIp = num('SIGNUP_PER_IP_H', 3), code = String(body.code || '').replace(/\s+/g, '');
   if (q.n > perIp * 5) return send(429, { ok: false, err: 'Đăng ký quá nhiều lần từ mạng này, hãy thử lại sau' });
-  const { sendMail, mailReady } = require('./_mail');
   if (!mailReady()) return send(200, { ok: false, err: 'Máy chủ chưa cấu hình gửi email' });
   const codeHash = c => crypto.createHmac('sha256', 'stc-signup|' + APP_KEY).update(email + '|' + c).digest('base64url');
   try {
@@ -589,5 +719,6 @@ module.exports = {
   deviceTrusted, devAdd, devList, devDel, devKeep, isAdmin, userName, userInfo, FAIL_MAX, FAIL_WIN,
   tgGet, tgSet, tgDel, tgCall, tgSend,
   sync, imgUpload, imgFetch, imgDeleteNotes, imgSweep, IMG_RE, cleanOps, cleanRow, doLogin, doSignup, verifyPassword, confirmPw, uidByEmail, backup,
-  UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig
+  UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig,
+  sendMail, mailReady
 };

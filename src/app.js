@@ -5618,3 +5618,140 @@ document.addEventListener('click', async e => {
     const sh = $('#sh');
     if (sh) new MutationObserver(later).observe(sh, { childList: true });
 })();
+
+;/* ===== Đăng ký + ví đầu tiên (trước đây là signup.js) ===== */
+(function () {
+  const $ = s => document.querySelector(s), login = $('#login'), sf = $('#sf');
+  if (!login || !sf) return;
+  $('#serr').insertAdjacentHTML('beforebegin', '<input id="su_code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Mã 8 số trong email" aria-label="Mã xác minh" hidden>');
+  const codeBox = $('#su_code');
+  $('#tosi').insertAdjacentHTML('beforebegin', '<button type="button" class="lnk" id="su_rs" hidden></button>');
+  const rs = $('#su_rs');
+  let cd = 0, timer = 0;
+  const paint = () => { rs.disabled = cd > 0; rs.textContent = cd > 0 ? 'Gửi lại mã (' + cd + ')' : 'Gửi lại mã'; };
+  const stopCd = () => { clearInterval(timer); cd = 0; paint(); };
+  const startCd = () => { clearInterval(timer); cd = 62; paint(); timer = setInterval(() => { cd--; paint(); if (cd <= 0) clearInterval(timer); }, 1000); };
+  const needCode = on => { codeBox.hidden = !on; rs.hidden = !on; if (!on) { codeBox.value = ''; stopCd(); } $('#sb').textContent = on ? 'Xác minh và tạo tài khoản' : 'Gửi mã xác minh'; };
+  needCode(false);
+  $('#se').addEventListener('input', () => needCode(false));
+  const show = on => { needCode(false); login.classList.toggle('su', on); const e = $('#serr'); if (e) e.textContent = ''; const f = on ? $('#sn') : $('#em'); if (f) f.focus(); };
+  document.addEventListener('click', e => {
+    if (e.target.closest('#tosu')) { e.preventDefault(); show(true); }
+    else if (e.target.closest('#tosi')) { e.preventDefault(); show(false); }
+  });
+  let busy = false;
+  const submit = async resend => {
+    if (busy) return;
+    const er = $('#serr'), name = $('#sn').value.trim(), email = $('#se').value.trim(), pw = $('#sp').value, pw2 = $('#sp2').value;
+    er.textContent = '';
+    if (!email) { er.textContent = 'Nhập email'; return; }
+    if (pw.length < 8) { er.textContent = 'Mật khẩu cần ít nhất 8 ký tự'; return; }
+    if (pw !== pw2) { er.textContent = 'Hai mật khẩu chưa giống nhau'; return; }
+    if (!STORE) { er.textContent = 'Thiếu file config.js'; return; }
+    const code = resend || codeBox.hidden ? '' : codeBox.value.trim();
+    if (!resend && !codeBox.hidden && !/^\d{8}$/.test(code)) { er.textContent = 'Nhập mã 8 số trong email'; return; }
+    busy = true;
+    const b = $('#sb'); b.disabled = true; rs.disabled = true; b.textContent = code ? 'Đang tạo tài khoản…' : 'Đang gửi mã…';
+    try {
+      const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ signup: 1, name, email, password: pw, code, website: $('#sw').value }) });
+      let j; try { j = await r.json(); } catch (e) { j = { ok: false, err: 'Máy chủ trả lỗi ' + r.status }; }
+      if (j.ok) {
+        afterAuth(j, () => { try { localStorage.em = email; localStorage.sess = Date.now(); localStorage.removeItem('trust'); localStorage.removeItem('did'); } catch (e) { } if (typeof touch === 'function') touch(); });
+        $('#sp').value = $('#sp2').value = '';
+        return;
+      }
+      needCode(!!j.needCode || (!!code && !!j.net));
+      if (j.needCode && j.msg) startCd();
+      if (j.needCode && !code) codeBox.focus();
+      er.textContent = j.err || j.msg || 'Không đăng ký được';
+    } catch (e) { er.textContent = 'Không kết nối được máy chủ'; }
+    finally { busy = false; b.disabled = false; needCode(!codeBox.hidden); paint(); }
+  };
+  sf.onsubmit = ev => { ev.preventDefault(); submit(false); };
+  rs.onclick = () => submit(true);
+
+  let gate = null, madeAt = 0;
+  const OPT = ['Tiền mặt', 'Ngân hàng', 'Thẻ tín dụng', 'Ví điện tử', 'Tiết kiệm'];
+  function walletGate() {
+    if (gate || Date.now() - madeAt < 10000 || typeof S === 'undefined' || !S.synced || S.acc.length || S.busy) return;
+    const app = $('#app'); if (!app || app.classList.contains('hide')) return;
+    gate = document.createElement('div'); gate.id = 'wg'; gate.setAttribute('role', 'dialog'); gate.setAttribute('aria-modal', 'true'); gate.setAttribute('aria-labelledby', 'wgt');
+    gate.innerHTML = '<form class="box" autocomplete="off"><h3 id="wgt">Tạo ví đầu tiên</h3><p>Cần ít nhất một ví / túi để ghi thu chi. Bạn có thể thêm hoặc sửa sau ở mục Tài khoản.</p>' +
+      '<input id="gn" type="text" maxlength="40" value="Tiền mặt" placeholder="Tên ví (vd: Tiền mặt, Vietcombank)" aria-label="Tên ví">' +
+      '<select id="gt" class="wsel" aria-label="Loại ví">' + OPT.map(x => '<option>' + x + '</option>').join('') + '</select>' +
+      '<input id="go" type="text" inputmode="text" placeholder="Số dư hiện có (vd: 500k, 1.5tr; bỏ trống = 0)" aria-label="Số dư ban đầu">' +
+      '<div class="err" id="gerr" role="alert"></div><button class="go" id="gb">Tạo ví</button><button type="button" class="out" id="gx">Đăng xuất</button></form>';
+    document.body.appendChild(gate);
+    const g = id => gate.querySelector(id), er = g('#gerr');
+    setTimeout(() => { try { g('#gn').select(); } catch (e) { } }, 50);
+    g('#gx').onclick = async () => { try { await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ logout: 1 }) }); } catch (e) { } location.reload(); };
+    let busy = false;
+    gate.querySelector('form').onsubmit = async ev => {
+      ev.preventDefault(); if (busy) return;
+      const nm = g('#gn').value.trim().replace(/\s+/g, ' '), raw = g('#go').value.trim(), open = raw ? amtVal(raw) : 0;
+      er.textContent = '';
+      if (!nm) { er.textContent = 'Hãy đặt tên cho ví'; return; }
+      if (open === null) { er.textContent = 'Số dư chưa hợp lệ (vd: 500k, 1.5tr)'; return; }
+      busy = true; const b = g('#gb'); b.disabled = true; b.textContent = 'Đang tạo…';
+      try {
+        const r = await commit([{ op: 'acc.save', acc: { name: nm, type: g('#gt').value, open }, old: null }], { ok: 'Đã tạo ví đầu tiên' });
+        if (r && r.ok) { madeAt = Date.now(); gate.remove(); gate = null; try { render(); } catch (e) { } return; }
+        er.textContent = (r && r.err) || 'Chưa tạo được ví, hãy thử lại';
+      } catch (e) { er.textContent = 'Chưa tạo được ví, hãy thử lại'; }
+      busy = false; b.disabled = false; b.textContent = 'Tạo ví';
+    };
+  }
+  setInterval(walletGate, 800);
+})();
+
+;/* ===== Quên mật khẩu (trước đây là reset.js) ===== */
+(function () {
+  const $ = s => document.querySelector(s), login = $('#login'), sf = $('#sf'), to = $('#tosu');
+  if (!login || !sf || !to) return;
+  to.insertAdjacentHTML('beforebegin', '<button type="button" class="lnk" id="torp">Quên mật khẩu?</button>');
+  sf.insertAdjacentHTML('afterend', '<form id="pr_rf" autocomplete="off" novalidate><h1>Quên mật khẩu</h1><p>Nhập email để nhận mã đặt lại.</p>' +
+    '<input id="pr_re" type="email" autocomplete="username" inputmode="email" placeholder="Email" aria-label="Email">' +
+    '<div id="pr_r2" hidden><input id="pr_rc" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="Mã 8 số" aria-label="Mã 8 số">' +
+    '<input id="pr_rp" type="password" autocomplete="new-password" placeholder="Mật khẩu mới (ít nhất 8 ký tự)" aria-label="Mật khẩu mới"></div>' +
+    '<div id="pr_rerr" role="alert"></div><button class="go" id="pr_rb">Gửi mã</button>' +
+    '<button type="button" class="lnk" id="pr_rs" hidden></button><button type="button" class="lnk" id="rpback">Quay lại đăng nhập</button></form>');
+  const rf = $('#pr_rf'), msg = $('#pr_rerr'), btn = $('#pr_rb');
+  let step = 1, busy = false;
+  const rs = $('#pr_rs');
+  let cd = 0, timer = 0;
+  const paint = () => { rs.disabled = cd > 0; rs.textContent = cd > 0 ? 'Gửi lại mã (' + cd + ')' : 'Gửi lại mã'; };
+  const stopCd = () => { clearInterval(timer); cd = 0; paint(); };
+  const startCd = () => { clearInterval(timer); cd = 62; paint(); timer = setInterval(() => { cd--; paint(); if (cd <= 0) clearInterval(timer); }, 1000); };
+  const setStep = n => { step = n; rs.hidden = n === 1; if (n === 1) stopCd(); $('#pr_r2').hidden = n === 1; $('#pr_re').readOnly = n === 2; btn.textContent = n === 1 ? 'Gửi mã' : 'Đổi mật khẩu'; };
+  const show = on => { login.classList.toggle('pwreset', on); setStep(1); msg.textContent = ''; $('#pr_rc').value = $('#pr_rp').value = ''; if (on) { $('#pr_re').value = $('#em').value; $('#pr_re').focus(); } };
+  $('#torp').onclick = () => show(true);
+  $('#rpback').onclick = () => show(false);
+  rs.onclick = async () => {
+    const email = $('#pr_re').value.trim();
+    if (busy || cd > 0 || !email) return;
+    busy = true; rs.disabled = true; msg.textContent = '';
+    try {
+      const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify({ forgot: 1, email }) });
+      const j = await r.json();
+      if (j.ok) { msg.textContent = j.msg; startCd(); } else msg.textContent = j.err || 'Không thực hiện được';
+    } catch (e) { msg.textContent = 'Không kết nối được máy chủ'; }
+    finally { busy = false; paint(); }
+  };
+  rf.onsubmit = async ev => {
+    ev.preventDefault();
+    if (busy) return;
+    const email = $('#pr_re').value.trim(), code = $('#pr_rc').value.trim(), password = $('#pr_rp').value;
+    msg.textContent = '';
+    if (!email) { msg.textContent = 'Nhập email'; return; }
+    if (step === 2 && password.length < 8) { msg.textContent = 'Mật khẩu cần ít nhất 8 ký tự'; return; }
+    busy = true; btn.disabled = true;
+    try {
+      const r = await fetch(STORE, { method: 'POST', credentials: 'same-origin', body: JSON.stringify(step === 1 ? { forgot: 1, email } : { reset: 1, email, code, password }) });
+      const j = await r.json();
+      if (!j.ok) msg.textContent = j.err || 'Không thực hiện được';
+      else if (step === 1) { setStep(2); startCd(); msg.textContent = j.msg; $('#pr_rc').focus(); }
+      else { try { localStorage.removeItem('pk'); } catch (e) { } document.documentElement.classList.remove('pkh'); show(false); $('#em').value = email; $('#lerr').textContent = j.msg; $('#pw').focus(); }
+    } catch (e) { msg.textContent = 'Không kết nối được máy chủ'; }
+    finally { busy = false; btn.disabled = false; }
+  };
+})();
