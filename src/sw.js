@@ -136,15 +136,26 @@ async function obPost(body) {
   return j;
 }
 async function obSend(job) {
-  const files = job.files || [];
+  const files = job.files || [], n = files.length;
   job.urls = job.urls || [];
-  const start = job.urls.length, res = job.urls.slice();
-  if (start < files.length) {
-    await Promise.all(files.map(async (f, i) => {
-      if (i < start) return;
-      const j = await obPost({ img: { name: f.name, mime: 'image/jpeg', data: await toB64(f.blob) } }); res[i] = j.url;
-    }));
-    job.urls = res.filter(Boolean);
+  const done = job.done || (job.done = {});   // cùng định dạng với trang chính: { chỉ số ảnh: url }, nhớ từng ảnh đã tải xong
+  job.urls.forEach((u, i) => { if (done[i] == null) done[i] = u; });
+  if (n && job.urls.length < n) {
+    let k = 0, dead = false;
+    const work = async () => {
+      try {
+        while (k < n) {
+          const i = k++;
+          if (done[i]) continue;
+          const f = files[i];
+          const j = await obPost({ img: { name: f.name, mime: 'image/jpeg', data: await toB64(f.blob) } });
+          done[i] = j.url;
+          if (!dead) await obPut(job);
+        }
+      } catch (e) { dead = true; k = n; throw e; }   // dừng hẳn, tránh ghi lại job đã bị xóa khỏi hàng đợi
+    };
+    await Promise.all([work(), work()]);
+    job.urls = files.map((_, i) => done[i]).filter(Boolean);
     await obPut(job);
   }
   let ops = job.ops;

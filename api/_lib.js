@@ -274,7 +274,10 @@ async function clearLogins(uid) {
 async function sync(uid, body, ms) {
   try {
     const j = await rest('POST', 'rpc/stc_sync', { p_uid: uid, p_ops: body.ops || [], p_rev: body.rev || '', p_fast: !!body.fast, p_sid: body.sid || '' }, undefined, ms || 50000);
-    if (j && Array.isArray(j.purged)) { if (j.purged.length) imgDeleteNotes(uid, j.purged).catch(() => { }); delete j.purged; }
+    if (j && Array.isArray(j.purged)) {   // phải await: trên Vercel hàm bị đóng băng ngay sau khi trả lời, việc xóa chạy nền sẽ bị cắt
+      const p = j.purged; delete j.purged;
+      if (p.length) await imgDeleteNotes(uid, p).catch(e => console.error('imgDelete:', e && e.message));
+    }
     return j;
   } catch (e) {
     if (e.code === 'P0001') return { ok: false, reject: true, err: e.message };
@@ -283,33 +286,35 @@ async function sync(uid, body, ms) {
   }
 }
 
+const drive = require('./_drive');
 const IMG_RE = /\/api\/img\?f=[0-9a-f-]{36}\/[\w.-]+/g;
-const IMG_MAX_B64 = 14e6;
+const IMG_MAX_B64 = 2e6;   // client đã nén ~300 KB; Vercel cũng chặn body > 4,5 MB
 const IMG_QUOTA_MB = num('IMG_QUOTA_MB', 100), IMG_QUOTA_FILES = num('IMG_QUOTA_FILES', 1000);
-async function imgUsage(uid) {
+const IMG_ORPHAN_MS = 3 * 86400000;   // ảnh đã tải lên nhưng không giao dịch nào dùng, quá 3 ngày thì dọn (job offline có thể chờ lâu mới lưu giao dịch)
+// Đoán loại ảnh từ byte đầu file, không tin mime do client gửi
+const imgSniff = b => b.length > 12 && b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF ? 'image/jpeg'
+  : b.length > 12 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])) ? 'image/png'
+  : b.length > 12 && b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP' ? 'image/webp' : '';
+const imgOkName = n => /^\w[\w.-]{0,149}$/.test(n);
+// Danh sách file ảnh của một người dùng: [{ name, size, t }] hoặc null nếu không đọc được
+async function imgList(uid) {
   try {
-    const r = await sb('/storage/v1/object/list/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: uid, limit: IMG_QUOTA_FILES + 1, offset: 0 }) }, 10000);
-    if (!r.ok) return null;
-    const a = await r.json();
-    return Array.isArray(a) ? { n: a.length, bytes: a.reduce((t, o) => t + (+(o && o.metadata && o.metadata.size) || 0), 0) } : null;
+    if (drive.ready()) return (await drive.files(uid)).map(f => ({ name: f.name, size: +f.size || 0, t: Date.parse(f.createdTime) || 0 }));
+    const out = [];
+    for (let off = 0; off < 20000; off += 1000) {
+      const r = await sb('/storage/v1/object/list/receipts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: uid, limit: 1000, offset: off }) }, 10000);
+      if (!r.ok) return null;
+      const a = await r.json();
+      if (!Array.isArray(a)) return null;
+      a.forEach(o => { if (o && o.name) out.push({ name: o.name, size: +(o.metadata && o.metadata.size) || 0, t: Date.parse(o.created_at) || 0 }); });
+      if (a.length < 1000) break;
+    }
+    return out;
   } catch (e) { return null; }
 }
-async function imgUpload(uid, img) {
-  if (!img || !img.data) throw new UErr('Thiếu dữ liệu ảnh');
-  if (img.data.length > IMG_MAX_B64) throw new UErr('Ảnh quá lớn');
-  const mime = /^image\/(jpeg|png|webp)$/.test(img.mime) ? img.mime : 'image/jpeg', ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
-  const base = String(img.name || 'anh').replace(/\.[^.]*$/, '').replace(/[^\w-]+/g, '_').slice(0, 40) || 'anh';
-  const file = Date.now().toString(36) + '-' + crypto.randomBytes(4).toString('hex') + '-' + base + '.' + ext, buf = Buffer.from(img.data, 'base64');
-  const use = await imgUsage(uid);
-  if (use && (use.n >= IMG_QUOTA_FILES || use.bytes + buf.length > IMG_QUOTA_MB * 1048576)) throw new UErr('Đã đủ dung lượng ảnh (' + IMG_QUOTA_MB + ' MB mỗi người dùng), hãy xóa bớt giao dịch có ảnh cũ');
-  const r = await sb('/storage/v1/object/receipts/' + uid + '/' + file, { method: 'POST', headers: { 'Content-Type': mime, 'x-upsert': 'false' }, body: buf }, 45000);
-  if (!r.ok) { let m = ''; try { m = (await r.json()).message || ''; } catch (e) { } throw new UErr('Không lưu được ảnh (' + (m || 'HTTP ' + r.status) + '). Đã chạy supabase_schema.sql chưa?'); }
-  return { ok: true, url: '/api/img?f=' + uid + '/' + file, name: file, size: buf.length };
-}
-async function imgFetch(uid, f) {
-  if (!/^[0-9a-f-]{36}\/[\w.-]{1,150}$/.test(f) || f.split('/')[0] !== uid) return null;
-  const r = await sb('/storage/v1/object/receipts/' + f, { method: 'GET' }, 30000);
-  return r.ok ? r : null;
+async function imgUsage(uid) {
+  const a = await imgList(uid);
+  return a ? { n: a.length, bytes: a.reduce((t, f) => t + f.size, 0) } : null;
 }
 async function imgInUse(uid, p) {
   const q = enc('*' + p + '*');
@@ -318,17 +323,79 @@ async function imgInUse(uid, p) {
     if (a && a.length) return true;
     const b = await rest('GET', 'trash?select=seq&user_id=eq.' + uid + '&restored=eq.&note=like.' + q + '&limit=1');
     return !!(b && b.length);
-  } catch (e) { return true; }
+  } catch (e) { return true; }   // không chắc thì giữ ảnh
+}
+async function imgRemove(uid, paths) {
+  if (!paths.length) return;
+  const own = uid + '/';
+  if (drive.ready()) for (const p of paths) await drive.remove(uid, p.slice(own.length)).catch(e => console.error('drive:', e.message));
+  await sb('/storage/v1/object/receipts', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: paths }) }, 20000);
+}
+// Dọn ảnh mồ côi: job bị hủy / bị từ chối sau khi đã tải ảnh, hoặc ảnh bị gỡ khỏi giao dịch lúc sửa.
+// Chỉ xóa khi chắc chắn: file đủ cũ, không còn link trong giao dịch / thùng rác, và kiểm tra lại từng file trước khi xóa.
+async function imgSweep(uid) {
+  if (!UID_RE.test(String(uid || ''))) return 0;
+  const all = await imgList(uid);
+  if (!all) return 0;
+  const old = all.filter(f => f.t && Date.now() - f.t > IMG_ORPHAN_MS && imgOkName(f.name));
+  if (!old.length) return 0;
+  const used = new Set(), q = enc('*/api/img?f=*');
+  const take = a => (a || []).forEach(x => (String(x.note || '').match(IMG_RE) || []).forEach(u => used.add(u.slice('/api/img?f='.length))));
+  const page = async path => { for (let o = 0; o < 50000; o += 1000) { const a = await rest('GET', path + '&limit=1000&offset=' + o); take(a); if (!a || a.length < 1000) break; } };
+  try {
+    await page('transactions?select=note&user_id=eq.' + uid + '&note=like.' + q);
+    await page('trash?select=note&user_id=eq.' + uid + '&restored=eq.&note=like.' + q);
+  } catch (e) { return 0; }   // đọc không đủ thì không xóa gì
+  const paths = [];
+  for (const f of old) {
+    if (paths.length >= 200) break;
+    const p = uid + '/' + f.name;
+    if (!used.has(p) && !(await imgInUse(uid, p))) paths.push(p);
+  }
+  await imgRemove(uid, paths);
+  return paths.length;
+}
+// Tên file = tên gợi nhớ từ client + 16 ký tự băm nội dung: gửi lại cùng một ảnh (mất mạng, thử lại) ra đúng tên cũ, không sinh file thừa.
+async function imgUpload(uid, img) {
+  if (!img || typeof img.data !== 'string' || !img.data) throw new UErr('Thiếu dữ liệu ảnh');
+  if (img.data.length > IMG_MAX_B64) throw new UErr('Ảnh quá lớn');
+  const buf = Buffer.from(img.data, 'base64'), mime = imgSniff(buf);
+  if (!mime) throw new UErr('Tệp không phải ảnh JPG, PNG hoặc WebP');
+  const ext = mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+  const base = String(img.name || 'anh').replace(/\.[^.]*$/, '').replace(/[^\w-]+/g, '_').slice(0, 40) || 'anh';
+  const file = base + '-' + crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16) + '.' + ext;
+  const res = { ok: true, url: '/api/img?f=' + uid + '/' + file, name: file, size: buf.length };
+  if (drive.ready() && await drive.has(uid, file).catch(() => false)) return res;   // đã có (lần gửi trước thành công nhưng mất phản hồi)
+  const full = u => u && (u.n >= IMG_QUOTA_FILES || u.bytes + buf.length > IMG_QUOTA_MB * 1048576);
+  let use = await imgUsage(uid);
+  if (full(use) || (use && use.n > 50 && Math.random() < 0.03)) {
+    await Promise.race([imgSweep(uid).catch(() => 0), new Promise(r => setTimeout(r, 8000))]);
+    if (full(use)) use = await imgUsage(uid);
+  }
+  if (full(use)) throw new UErr('Đã đủ dung lượng ảnh (' + IMG_QUOTA_MB + ' MB mỗi người dùng), hãy xóa bớt giao dịch có ảnh cũ');
+  const r = drive.ready() ? await drive.upload(uid, file, mime, buf) : await sb('/storage/v1/object/receipts/' + uid + '/' + file, { method: 'POST', headers: { 'Content-Type': mime, 'x-upsert': 'false' }, body: buf }, 45000);
+  if (!r.ok) {
+    let j = null; try { j = await r.json(); } catch (e) { }
+    if (r.status === 409 || (j && (+j.statusCode === 409 || /duplicate|already exists/i.test(String(j.error || j.message || ''))))) return res;   // đã có file này
+    throw new UErr('Không lưu được ảnh (' + ((j && (j.message || (j.error && j.error.message || j.error))) || 'HTTP ' + r.status) + ')');
+  }
+  return res;
+}
+async function imgFetch(uid, f) {
+  if (!/^[0-9a-f-]{36}\/[\w.-]{1,150}$/.test(f) || f.split('/')[0] !== uid) return null;
+  if (drive.ready()) { const d = await drive.get(uid, f.slice(uid.length + 1)); if (d) return d; }
+  const r = await sb('/storage/v1/object/receipts/' + f, { method: 'GET' }, 30000);
+  return r.ok ? r : null;
 }
 async function imgDeleteNotes(uid, notes) {
   if (!UID_RE.test(String(uid || ''))) return;
   const own = uid + '/', all = new Set();
   (notes || []).forEach(n => (String(n).match(IMG_RE) || []).forEach(u => {
     const p = u.slice('/api/img?f='.length), name = p.slice(own.length);
-    if (p.startsWith(own) && !p.includes('..') && /^\w[\w.-]{0,149}$/.test(name)) all.add(p);
+    if (p.startsWith(own) && !p.includes('..') && imgOkName(name)) all.add(p);
   }));
   const paths = []; for (const p of all) if (!(await imgInUse(uid, p))) paths.push(p);
-  if (paths.length) await sb('/storage/v1/object/receipts', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefixes: paths }) }, 20000);
+  await imgRemove(uid, paths);
 }
 
 const TX_TYPES = new Set(['Chi', 'Thu', 'Chuyển khoản', 'Điều chỉnh']);
@@ -521,6 +588,6 @@ module.exports = {
   env, configured, kv, sb, rest, enc, ok, session, cookie, clear, revokeAll, revokedAt, clientIp, devName, logLogin, loginList, clearLogins,
   deviceTrusted, devAdd, devList, devDel, devKeep, isAdmin, userName, userInfo, FAIL_MAX, FAIL_WIN,
   tgGet, tgSet, tgDel, tgCall, tgSend,
-  sync, imgUpload, imgFetch, imgDeleteNotes, IMG_RE, cleanOps, cleanRow, doLogin, doSignup, verifyPassword, confirmPw, uidByEmail, backup,
+  sync, imgUpload, imgFetch, imgDeleteNotes, imgSweep, IMG_RE, cleanOps, cleanRow, doLogin, doSignup, verifyPassword, confirmPw, uidByEmail, backup,
   UErr, b64, unb, sha, parse, site, newChallenge, readClient, pubKey, verifySig
 };
